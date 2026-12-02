@@ -10,15 +10,12 @@ from __future__ import annotations
 import json
 import math
 import os
-import sys
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from config import (
     DEFAULT_BUDGET_EUR,
     LAMBO_PRICE_EUR,

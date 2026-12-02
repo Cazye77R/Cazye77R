@@ -10,7 +10,6 @@ import json
 import math
 import os
 import re
-import sys
 from abc import ABC, abstractmethod
 from datetime import datetime
 from pathlib import Path
@@ -19,19 +18,17 @@ from typing import Optional
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import GradientBoostingClassifier
-from sklearn.metrics import balanced_accuracy_score
-from sklearn.model_selection import TimeSeriesSplit
-from sklearn.preprocessing import StandardScaler
-from sklearn.utils.class_weight import compute_sample_weight
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from config import (
     ANALYSIS_METHODS,
     DUCB_GAMMA,
     EXPLORATION_CONSTANT,
     TRAINING_STATE_DIR,
 )
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.metrics import balanced_accuracy_score
+from sklearn.model_selection import TimeSeriesSplit
+from sklearn.preprocessing import StandardScaler
+from sklearn.utils.class_weight import compute_sample_weight
 
 from modules.features import build_features  # noqa: F401  (re-export)
 from modules.logger import logger
@@ -1271,7 +1268,7 @@ def train(ticker: str, df: pd.DataFrame, horizon: int = 5) -> dict:
     state["accuracy"] = round(accuracy, 4)
     state["current_accuracy"] = round(accuracy, 4)
     state["feature_importance"] = dict(
-        zip(features.columns, [round(v, 4) for v in model.feature_importances_])  # type: ignore[union-attr]
+        zip(features.columns, [round(v, 4) for v in model.feature_importances_])
     )
     state["training_log"].append(
         {

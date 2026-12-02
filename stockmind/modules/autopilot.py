@@ -17,7 +17,7 @@ import os
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from config import DATA_DIR
 
@@ -133,7 +133,7 @@ def run_forever(
     interval_min: float = 60.0,
     sleep: Callable[[float], None] = time.sleep,
     max_runs: int | None = None,
-    **kwargs,
+    **kwargs: Any,
 ) -> int:
     """Wiederholt ``run_once`` bis Strg+C oder die Stop-Datei existiert. Gibt die Zahl der Läufe zurück."""
     runs = 0

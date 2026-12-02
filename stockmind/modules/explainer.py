@@ -10,11 +10,8 @@ Trade-Entscheidungen laufen ausschließlich über ML-Score + Risk Manager.
 
 from __future__ import annotations
 
-import os
-import sys
 from typing import Any
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from modules.logger import logger  # noqa: E402
 
 # Lesbare deutsche Bezeichnungen für Feature-Namen

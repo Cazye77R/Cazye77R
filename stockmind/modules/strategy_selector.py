@@ -103,7 +103,11 @@ def _score(returns: pd.Series, positions: pd.Series) -> float:
 
 
 def _pick(
-    returns: pd.DataFrame, positions: pd.DataFrame, meta, idx: slice, only: str | None = None
+    returns: pd.DataFrame,
+    positions: pd.DataFrame,
+    meta: list[tuple[str, dict]],
+    idx: slice,
+    only: str | None = None,
 ) -> tuple[int, float]:
     best_i, best_s = -1, -np.inf
     for i, (key, _) in enumerate(meta):

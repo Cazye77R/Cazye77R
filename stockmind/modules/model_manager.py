@@ -11,13 +11,10 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 from typing import Generator
 
 import requests
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from config import OLLAMA_BASE_URL, OLLAMA_TIMEOUT_S
 
 from modules.llm_providers import get_provider

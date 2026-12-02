@@ -2,14 +2,7 @@
 
 from __future__ import annotations
 
-import os
-import sys
-
 import requests
-
-# stockmind/ in sys.path damit from config / from modules.logger funktioniert
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
-
 from config import MODEL_DESCRIPTIONS, OLLAMA_BASE_URL, OLLAMA_TIMEOUT_S  # noqa: E402
 
 from modules.llm_providers.base import LLMProvider  # noqa: E402

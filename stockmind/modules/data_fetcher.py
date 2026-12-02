@@ -9,16 +9,13 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional, TypeVar
 
 import pandas as pd
 import requests
 import yfinance as yf
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from config import (
     CACHE_DIR,
     CACHE_TTL_HOURS,
@@ -40,6 +37,8 @@ _YAHOO_HEADERS = {
     "Accept": "application/json",
     "Accept-Language": "de-DE,de;q=0.9",
 }
+T = TypeVar("T")
+
 _CACHE_TTL_S: int = CACHE_TTL_HOURS * 3600
 
 # WKN: genau 6 alphanumerische Zeichen (deutsche Wertpapierkennnummer)
@@ -434,7 +433,7 @@ def clean_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _with_retry(fn, attempts: int = 3, base_delay: float = 0.6):
+def _with_retry(fn: Callable[[], T], attempts: int = 3, base_delay: float = 0.6) -> T:
     """Führt ``fn`` bei Ausnahmen mit exponentiellem Backoff erneut aus (Netzwerk-Hänger)."""
     for i in range(attempts):
         try:
@@ -443,6 +442,7 @@ def _with_retry(fn, attempts: int = 3, base_delay: float = 0.6):
             if i == attempts - 1:
                 raise
             time.sleep(base_delay * (2**i))
+    raise RuntimeError("attempts muss >= 1 sein")
 
 
 def _normalize_raw(raw: pd.DataFrame) -> Optional[pd.DataFrame]:

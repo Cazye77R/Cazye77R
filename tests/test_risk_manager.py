@@ -13,7 +13,6 @@ import pandas as pd
 import pytest
 
 _ROOT = os.path.dirname(os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(_ROOT, "stockmind"))
 
 from modules.risk_manager import RiskManager, _ticker_market  # noqa: E402
 

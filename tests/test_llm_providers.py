@@ -12,7 +12,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 _ROOT = os.path.dirname(os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(_ROOT, "stockmind"))
 
 
 # ---------------------------------------------------------------------------

@@ -11,14 +11,11 @@ Das LLM liefert hier NUR Sentiment – keine Trade-Entscheidungen.
 
 from __future__ import annotations
 
-import os
 import re
-import sys
 from typing import Any, Optional
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from modules.logger import logger  # noqa: E402
 
 _SYSTEM_PROMPT = (

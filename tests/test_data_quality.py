@@ -20,7 +20,6 @@ import pandas as pd
 import pytest
 
 _ROOT = os.path.dirname(os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(_ROOT, "stockmind"))
 
 from modules.data_fetcher import get_data_quality_report
 

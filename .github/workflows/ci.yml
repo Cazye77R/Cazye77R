@@ -40,9 +40,10 @@ jobs:
         run: pip install -r stockmind/requirements-test.txt
 
       - name: mypy
-        # app.py wird ausgelassen – Streamlit-Typen sind nur partiell vorhanden.
-        # models.py und alle Module in modules/ werden vollständig geprüft.
-        run: mypy stockmind/models.py stockmind/modules/
+        # app.py/ui werden ausgelassen – Streamlit-Typen sind nur partiell vorhanden.
+        # Import-Wurzel ist stockmind/ (modules, config).
+        working-directory: stockmind
+        run: mypy modules/
 
   test:
     name: Test (pytest + coverage)
@@ -55,16 +56,13 @@ jobs:
           python-version: "3.11"
 
       - name: Install test dependencies
-        # requirements-test.txt enthält nur die für Tests nötigen Pakete –
-        # kein Streamlit/Plotly/yfinance. Dadurch entfallen schwere Binary-Builds
-        # und python-dotenv ist garantiert installiert bevor config importiert wird.
         run: pip install -r stockmind/requirements-test.txt
 
       - name: Run tests with coverage
         run: >
           pytest tests/ --timeout=60 -v
           --cov=stockmind --cov-report=term-missing
-          --cov-fail-under=45
+          --cov-fail-under=60
 
   test-stock-model:
     name: Test stock_model (pytest, torch CPU)

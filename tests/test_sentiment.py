@@ -13,7 +13,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 _ROOT = os.path.dirname(os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(_ROOT, "stockmind"))
 
 from modules.sentiment_analyzer import _parse_response, _fetch_headlines, analyze_news
 from modules.explainer import (

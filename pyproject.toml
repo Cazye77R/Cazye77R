@@ -7,6 +7,8 @@ ignore = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# stockmind/ ist die Import-Wurzel (modules, config, ui); "." für stock_model.
+pythonpath = ["stockmind", "."]
 
 [tool.mypy]
 python_version = "3.11"
@@ -39,5 +41,5 @@ source = ["stockmind"]
 omit = ["stockmind/app.py", "stockmind/ui/*", "*/tests/*"]
 
 [tool.coverage.report]
-fail_under = 45
+fail_under = 60
 show_missing = true

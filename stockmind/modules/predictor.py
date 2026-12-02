@@ -6,15 +6,12 @@ Gesamtbewertung und gibt strukturierte Prognosen zurück.
 
 from __future__ import annotations
 
-import os
-import sys
 from dataclasses import dataclass, field
 from typing import Optional
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from modules.features import build_features  # noqa: E402
 
 # ml_bundle und training_state werden von app.py übergeben.

@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 import os
-import sys
 
 import requests
-
-# stockmind/ in sys.path damit from modules.logger funktioniert
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from modules.llm_providers.base import LLMProvider  # noqa: E402
 from modules.logger import logger  # noqa: E402

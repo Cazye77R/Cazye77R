@@ -7,13 +7,8 @@ Drawdown- sowie Exposure-Limits. Wird von PaperTrader vor jedem Kauf konsultiert
 
 from __future__ import annotations
 
-import os
-import sys
-
 import numpy as np
 import pandas as pd
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from config import (  # noqa: E402
     MAX_CORRELATED_EXPOSURE_PCT,
     MAX_DRAWDOWN_PCT,

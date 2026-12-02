@@ -14,7 +14,6 @@ import numpy as np
 import pytest
 
 _ROOT = os.path.dirname(os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(_ROOT, "stockmind"))
 
 from modules.trainer import (
     UCB1Bandit,

@@ -7,7 +7,6 @@ import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "stockmind"))
 
 from modules.stats import (  # noqa: E402
     MIN_CYCLES_FOR_VERDICT,

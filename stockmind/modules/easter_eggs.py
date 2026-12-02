@@ -6,13 +6,10 @@ Trigger-Erkennung, Lambo-Konverter.
 
 from __future__ import annotations
 
-import os
 import random
-import sys
 from dataclasses import dataclass
 from typing import Optional
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from config import ENABLE_EASTER_EGGS, LAMBO_PRICE_EUR
 
 # ===========================================================================

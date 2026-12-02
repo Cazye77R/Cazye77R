@@ -11,7 +11,6 @@ import pandas as pd
 import pytest
 
 _ROOT = os.path.dirname(os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(_ROOT, "stockmind"))
 
 from modules.backtester import BacktestResult, backtest_signals, compute_metrics, compute_slippage
 from modules.walk_forward import walk_forward_backtest

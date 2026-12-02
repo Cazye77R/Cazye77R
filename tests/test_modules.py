@@ -12,9 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-# Projekt-Root (eine Ebene über tests/) und stockmind/ in sys.path
 _ROOT = os.path.dirname(os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(_ROOT, "stockmind"))
 
 
 # ---------------------------------------------------------------------------

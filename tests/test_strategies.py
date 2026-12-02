@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "stockmind"))
 
 from modules.strategies import STRATEGIES, simulate  # noqa: E402
 from modules.strategy_selector import select_strategy  # noqa: E402

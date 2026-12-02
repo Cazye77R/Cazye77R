@@ -15,13 +15,7 @@ Die eigentliche UI liegt im Paket ``ui/``:
 
 from __future__ import annotations
 
-import os
-import sys
-
 import streamlit as st
-
-sys.path.insert(0, os.path.dirname(__file__))
-
 from config import APP_ICON, APP_TITLE  # noqa: E402
 
 # MUSS der erste Streamlit-Aufruf sein
