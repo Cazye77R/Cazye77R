@@ -37,18 +37,10 @@ python -m stock_model.train path/zum/daten.csv \
 ```
 Standardwerte sind im Skript hinterlegt, sodass Sie optional nur den CSV-Pfad angeben müssen.
 
-## Forecast-Oberfläche im Dark Mode
-Starte die moderne Web-Oberfläche, um Daten hochzuladen, ein Modell zu laden oder kurzfristig zu trainieren und sofort einen Forecast zu erzeugen:
-
-```bash
-streamlit run run.py   # aus dem Repo-Root (relative Imports!)
-```
-
-Die App bietet:
-- Dark-Theme mit Plotly-Visualisierungen.
-- Upload von CSV-Daten sowie optional eines `.pt`-Checkpoints.
-- Wahl der Fenstergröße, Forecast-Horizont und Schnelltraining mit wenigen Epochen.
-- Anzeige der prognostizierten Renditen und fortgeschriebenen Preise.
+## Verwendung in StockMind
+Das LSTM läuft als Kandidat im **Strategie-Labor** von StockMind (Häkchen „LSTM mittesten“):
+je Walk-Forward-Fenster neu trainiert und gegen Buy & Hold bewertet. Die frühere eigene
+Streamlit-Oberfläche liegt eingefroren unter `archive/stock_model_app/`.
 
 ## Ergebnisse
 Nach dem Training wird ein Checkpoint unter `artifacts/return_lstm.pt` gespeichert, der sowohl die Modellgewichte als auch die wichtigsten Hyperparameter (inkl. Normalisierungs-Statistiken) enthält. Dieses Format kann mit PyTorch geladen und für Inferenz oder weiteres Feintuning verwendet werden.
