@@ -33,6 +33,7 @@ from config import (
     TRAINING_STATE_DIR,
 )
 
+from modules.features import build_features  # noqa: F401  (re-export)
 from modules.logger import logger
 
 logger.debug(f"Module loaded: {__name__}")
@@ -743,6 +744,30 @@ class StockTrainer:
             "Kein Text außerhalb des JSON. Antworte auf Deutsch."
         )
 
+    @staticmethod
+    def _anonymize(df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Entfernt alles, woran ein LLM den Wert und den Zeitraum erkennen könnte.
+
+        Das LLM hat Kursverläufe der Vergangenheit im Training gesehen. Mit Ticker,
+        echten Daten und echten Preisen im Prompt könnte es sich an den
+        tatsächlichen Folgetag "erinnern" – die gemessene Trefferquote wäre dann
+        geschönt. Daher: Kurse auf 100 normiert (Verhältnisse und damit alle
+        Indikator-Aussagen bleiben gleich), Volumen relativ zum Mittel,
+        Datum durch T-n ersetzt.
+        """
+        out = df.copy()
+        scale = 100.0 / float(out["Close"].iloc[0])
+        for col in ("Open", "High", "Low", "Close"):
+            if col in out.columns:
+                out[col] = out[col] * scale
+        if "Volume" in out.columns:
+            mean_vol = float(out["Volume"].replace(0, np.nan).mean() or 0)
+            out["Volume"] = out["Volume"] / mean_vol * 1e6 if mean_vol > 0 else 0.0
+        n = len(out)
+        out.index = [f"T-{n - 1 - i}" if i < n - 1 else "T-0" for i in range(n)]
+        return out[[c for c in ("Open", "High", "Low", "Close", "Volume") if c in out.columns]]
+
     def _build_prompt(self, symbol: str, df: pd.DataFrame, method: str) -> str:
         """
         Erstellt einen strukturierten LLM-Prompt mit:
@@ -750,7 +775,7 @@ class StockTrainer:
         - 60-Tage-Zusammenfassung
         - Methoden-spezifischen Indikatoren
         """
-        ctx = df.tail(self.CANDLE_WINDOW)
+        ctx = self._anonymize(df.tail(self.CANDLE_WINDOW))
         n = len(ctx)
 
         summary = self._format_summary(ctx)
@@ -762,7 +787,7 @@ class StockTrainer:
         day_chg = (latest_close - prev_close) / prev_close * 100
 
         return (
-            f"Aktie: {symbol.upper()}  |  Analyse-Methode: {method}\n\n"
+            f"Aktie: anonymisiert (Kurse auf 100 normiert)  |  Analyse-Methode: {method}\n\n"
             f"=== {n}-TAGE-ZUSAMMENFASSUNG ===\n{summary}\n\n"
             f"=== KERZEN-DETAILS (letzte {self.TABLE_ROWS} Handelstage) ===\n{table}\n\n"
             f"=== AKTUELLE INDIKATOREN ({method}) ===\n{ind_text}\n\n"
@@ -1136,54 +1161,6 @@ def list_trained_stocks() -> list[str]:
 # ---------------------------------------------------------------------------
 # Feature-Engineering (predictor.py)
 # ---------------------------------------------------------------------------
-
-
-def build_features(df: pd.DataFrame, sentiment_score: float = 0.0) -> pd.DataFrame:
-    """
-    Berechnet numerische ML-Features aus OHLCV-Daten.
-
-    Args:
-        df:              OHLCV-DataFrame.
-        sentiment_score: Aktueller News-Sentiment-Score [-1, +1].
-                         Beim Training historischer Daten auf 0.0 (neutral) belassen,
-                         da historische Sentiment-Daten nicht verfügbar sind.
-                         Bei Live-Vorhersagen den echten Wert aus analyze_news() übergeben.
-    """
-    feat = pd.DataFrame(index=df.index)
-    close = df["Close"]
-    high = df["High"]
-    low = df["Low"]
-    volume = df["Volume"]
-
-    feat["ret_1d"] = close.pct_change(1)
-    feat["ret_5d"] = close.pct_change(5)
-    feat["ret_20d"] = close.pct_change(20)
-    feat["sma_20"] = close.rolling(20).mean() / close - 1
-    feat["sma_50"] = close.rolling(50).mean() / close - 1
-    feat["sma_cross"] = feat["sma_20"] - feat["sma_50"]
-    feat["volatility_20d"] = close.pct_change().rolling(20).std()
-    feat["vol_ratio"] = volume / volume.rolling(20).mean()
-
-    delta = close.diff()
-    gain = delta.clip(lower=0).rolling(14).mean()
-    loss = (-delta.clip(upper=0)).rolling(14).mean()
-    feat["rsi"] = 100 - (100 / (1 + gain / loss.replace(0, float("nan"))))
-
-    ema12 = close.ewm(span=12, adjust=False).mean()
-    ema26 = close.ewm(span=26, adjust=False).mean()
-    macd = ema12 - ema26
-    signal = macd.ewm(span=9, adjust=False).mean()
-    feat["macd_hist"] = macd - signal
-
-    bb_mid = close.rolling(20).mean()
-    bb_std = close.rolling(20).std()
-    feat["bb_pos"] = (close - bb_mid) / (2 * bb_std)
-    feat["hl_range"] = (high - low) / close
-
-    feat["sentiment"] = float(sentiment_score)
-
-    feat.dropna(inplace=True)
-    return feat
 
 
 def build_labels(df: pd.DataFrame, horizon: int = 5, threshold: float = 0.01) -> pd.Series:

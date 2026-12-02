@@ -327,3 +327,21 @@ class TestWalkForwardBacktest:
         result = walk_forward_backtest(df, self._buy_hold_strategy,
                                        train_window=150, test_window=50, step=50)
         assert isinstance(result["mean_sharpe"], float)
+
+
+def test_walk_forward_rejects_overlapping_folds():
+    df = _make_ohlcv(400)
+    with pytest.raises(ValueError, match="überlappen"):
+        walk_forward_backtest(df, lambda tr, te: pd.Series(1, index=te.index),
+                              train_window=150, test_window=50, step=20)
+
+
+def test_walk_forward_charges_same_costs_as_lab():
+    from modules.strategies import simulate
+
+    df = _make_ohlcv(400)
+    res = walk_forward_backtest(df, lambda tr, te: pd.Series(1, index=te.index),
+                                train_window=150, test_window=50, cost_bps=25)
+    first = df.iloc[150:200]
+    expected = (1 + simulate(first["Close"], pd.Series(1.0, index=first.index), 25)).prod() - 1
+    assert res["fold_results"][0]["total_return"] == pytest.approx(expected * 100, abs=0.01)

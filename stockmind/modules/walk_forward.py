@@ -14,13 +14,16 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from modules.strategies import simulate
+
 
 def walk_forward_backtest(
     df: pd.DataFrame,
     strategy_fn: Callable[[pd.DataFrame, pd.DataFrame], pd.Series],
     train_window: int = 252,
     test_window: int = 63,
-    step: int = 21,
+    step: int | None = None,
+    cost_bps: float = 10.0,
 ) -> dict:
     """
     Walk-Forward-Backtest mit rollierenden Fenstern.
@@ -38,7 +41,11 @@ def walk_forward_backtest(
                        gleichem Index wie test_df.
         train_window:  Anzahl Handelstage für Training (Standard: 252 ≈ 1 Jahr).
         test_window:   Größe des Test-Fensters in Tagen (Standard: 63 ≈ 1 Quartal).
-        step:          Schrittweite zwischen Folds (Standard: 21 ≈ 1 Monat).
+        step:          Schrittweite zwischen Folds (Standard: = test_window).
+                       Muss >= test_window sein – sonst überlappen die
+                       Test-Fenster und die verkettete Equity zählt Tage doppelt.
+        cost_bps:      Kosten je Positionswechsel in Basispunkten – gleiches
+                       Kostenmodell wie das Strategie-Labor (strategies.simulate).
 
     Returns:
         dict mit:
@@ -57,6 +64,12 @@ def walk_forward_backtest(
         raise ValueError(
             f"DataFrame hat nur {n} Zeilen, benötigt mind. "
             f"{min_required} (train_window + test_window)."
+        )
+
+    step = test_window if step is None else step
+    if step < test_window:
+        raise ValueError(
+            f"step ({step}) muss >= test_window ({test_window}) sein, sonst überlappen die Test-Fenster."
         )
 
     fold_results: list[dict] = []
@@ -86,8 +99,7 @@ def walk_forward_backtest(
         # Sicherstellen, dass Signals denselben Index wie test_df haben
         signals = signals.reindex(test_df.index).fillna(0)
 
-        daily_returns = test_df["Close"].pct_change().fillna(0)
-        strat_returns = daily_returns * signals.shift(1).fillna(0)
+        strat_returns = simulate(test_df["Close"], signals.astype(float), cost_bps)
 
         equity = (1 + strat_returns).cumprod()
         fold_total_return = float(equity.iloc[-1]) - 1.0

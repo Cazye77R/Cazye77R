@@ -15,7 +15,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-# Keine Module-zu-Modul-Importe – build_features ist hier inline definiert;
+from modules.features import build_features  # noqa: E402
+
 # ml_bundle und training_state werden von app.py übergeben.
 
 
@@ -111,41 +112,7 @@ SCORE_TO_SIGNAL = {1: "KAUFEN", 0: "HALTEN", -1: "VERKAUFEN"}
 # ---------------------------------------------------------------------------
 
 
-def _build_features(df: pd.DataFrame, sentiment_score: float = 0.0) -> pd.DataFrame:
-    """
-    Berechnet numerische ML-Features aus OHLCV-Daten.
-
-    Muss dieselben Spalten erzeugen wie trainer.build_features() —
-    beide Funktionen werden zusammen geändert.
-
-    Args:
-        df:              OHLCV-DataFrame.
-        sentiment_score: News-Sentiment-Score [-1, +1]; Standard 0.0 (neutral).
-    """
-    feat = pd.DataFrame(index=df.index)
-    close, high, low, volume = df["Close"], df["High"], df["Low"], df["Volume"]
-    feat["ret_1d"] = close.pct_change(1)
-    feat["ret_5d"] = close.pct_change(5)
-    feat["ret_20d"] = close.pct_change(20)
-    feat["sma_20"] = close.rolling(20).mean() / close - 1
-    feat["sma_50"] = close.rolling(50).mean() / close - 1
-    feat["sma_cross"] = feat["sma_20"] - feat["sma_50"]
-    feat["volatility_20d"] = close.pct_change().rolling(20).std()
-    feat["vol_ratio"] = volume / volume.rolling(20).mean()
-    delta = close.diff()
-    gain = delta.clip(lower=0).rolling(14).mean()
-    loss = (-delta.clip(upper=0)).rolling(14).mean()
-    feat["rsi"] = 100 - (100 / (1 + gain / loss.replace(0, float("nan"))))
-    ema12 = close.ewm(span=12, adjust=False).mean()
-    ema26 = close.ewm(span=26, adjust=False).mean()
-    macd = ema12 - ema26
-    feat["macd_hist"] = macd - macd.ewm(span=9, adjust=False).mean()
-    bb_mid = close.rolling(20).mean()
-    feat["bb_pos"] = (close - bb_mid) / (2 * close.rolling(20).std())
-    feat["hl_range"] = (high - low) / close
-    feat["sentiment"] = float(sentiment_score)
-    feat.dropna(inplace=True)
-    return feat
+_build_features = build_features  # Rückwärtskompatibel (UI importiert den alten Namen)
 
 
 # ---------------------------------------------------------------------------

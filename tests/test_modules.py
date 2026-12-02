@@ -271,3 +271,31 @@ class TestDataFetcher:
         df = fetch_ohlcv("SAP.DE", period="1mo")
         assert not df.empty
         assert "Close" in df.columns
+
+
+def test_llm_prompt_hides_ticker_dates_and_prices():
+    """Das LLM darf den Wert/Zeitraum nicht erkennen (Gedächtnis-Leck)."""
+    import numpy as np
+    import pandas as pd
+    from modules.trainer import StockTrainer
+
+    idx = pd.bdate_range("2024-03-01", periods=80)
+    close = pd.Series(np.linspace(187.31, 201.77, 80), index=idx)
+    df = pd.DataFrame(
+        {
+            "Open": close * 0.99,
+            "High": close * 1.01,
+            "Low": close * 0.98,
+            "Close": close,
+            "Volume": 5_000_000.0,
+        }
+    )
+    prompt = StockTrainer()._build_prompt("AAPL", df, "RSI")
+    assert "AAPL" not in prompt
+    assert "2024" not in prompt
+    assert "187.31" not in prompt and "201.77" not in prompt
+    assert "T-0" in prompt
+    # Verhältnisse bleiben erhalten: letzter Kurs relativ zum ersten im 60er-Fenster
+    window = close.tail(StockTrainer.CANDLE_WINDOW)
+    expected_last = 100 * window.iloc[-1] / window.iloc[0]
+    assert f"{expected_last:.2f}" in prompt
