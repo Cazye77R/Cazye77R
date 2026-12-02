@@ -110,28 +110,40 @@ Der gemeinsame Maßstab für alles, was Signale erzeugt:
 ## Projektstruktur
 
 ```
-stockmind/
-├── app.py                  # Streamlit-Dashboard (Einstiegspunkt)
-├── config.py               # Zentrale Konfiguration
-├── requirements.txt
+stockmind/                     # Import-Wurzel (modules, config, ui)
+├── app.py                     # Streamlit-Einstieg (Tabs aus ui/)
+├── autopilot.py               # Autopilot-Start (CLI)
+├── config/                    # Zentrale Konfiguration (Modelle, Speicher, Trading)
+├── ui/                        # Oberfläche: Sidebar, Tabs, Strategie-Labor, Charts
 ├── modules/
-│   ├── data_fetcher.py     # yfinance, WKN-Suche, OHLCV + Indikatoren
-│   ├── model_manager.py    # Ollama-Integration, Modell-Download
-│   ├── trainer.py          # LLM-Trainingszyklen, UCB1, sklearn GBM
-│   ├── backtester.py       # PaperTrader, Backtest, Lambo-Konverter
-│   ├── predictor.py        # Signal-Berechnung (SMA, RSI, MACD, BB)
-│   ├── easter_eggs.py      # 🤫 Überraschungen
-│   └── ui_components.py    # Wiederverwendbare Streamlit-Komponenten
-└── data/                   # Lokal generierte Daten (gitignore)
-    ├── cache/              # OHLCV-Cache (24h TTL)
-    ├── training_state/     # Trainierter Modell-Zustand je Aktie
-    └── portfolio/          # Paper-Trading-Portfolio
+│   ├── data_fetcher.py        # Suche, OHLCV-Download, Bereinigung, Cache
+│   ├── features.py            # ML-Merkmale (einzige Quelle für Training + Vorhersage)
+│   ├── strategies.py          # Regel-Strategien + gemeinsames Kostenmodell (simulate)
+│   ├── strategy_selector.py   # Walk-Forward-Auswahl, Vergleich mit Buy & Hold
+│   ├── model_candidates.py    # ML/LSTM als Labor-Kandidaten
+│   ├── walk_forward.py        # Generischer Walk-Forward-Backtest
+│   ├── signal_backtest.py     # Euro-Backtest von KAUFEN/VERKAUFEN-Signalen
+│   ├── metrics.py             # Performance-Kennzahlen
+│   ├── paper_trader.py        # Paper-Portfolio, Orders, Auto-/Strategie-Trading
+│   ├── autopilot.py           # Dauerbetrieb des Strategie-Tradings
+│   ├── risk_manager.py        # Stops, Positionsgröße, Exposure-Grenzen
+│   ├── trainer.py             # LLM-Trainingszyklen (anonymisierter Prompt)
+│   ├── bandits.py             # Methodenauswahl (UCB1, D-UCB, Thompson)
+│   ├── ml_model.py            # sklearn-Modell je Ticker (Training, Hash-gesichert)
+│   ├── predictor.py           # Signal-Berechnung (SMA, RSI, MACD, BB, ML)
+│   ├── stats.py               # Konfidenzintervall + Baseline der Trefferquote
+│   ├── model_manager.py, llm_providers/  # Ollama/NVIDIA-Anbindung
+│   ├── explainer.py, sentiment_analyzer.py
+│   ├── backtester.py          # Kompatibilitäts-Fassade (alte Importe)
+│   └── easter_eggs.py         # 🤫 Überraschungen
+└── data/                      # Lokal generierte Daten (gitignore)
+    ├── cache/                 # OHLCV-Cache
+    ├── training_state/        # Trainingszustand + Modelle je Aktie
+    └── portfolio/             # Paper-Trading-Portfolios
 ```
 
-### Architektur-Prinzip
-
-`app.py` ist der **einzige Orchestrierer** – es importiert alle Module
-und gibt Daten als Parameter weiter. Module importieren sich nicht gegenseitig.
+Gestartet wird immer aus `stockmind/` (bzw. über die Startskripte); die Tests setzen den
+Importpfad über `pyproject.toml`.
 
 ---
 
