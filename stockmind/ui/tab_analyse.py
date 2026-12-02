@@ -12,10 +12,6 @@ from config import (
     DEFAULT_BUDGET_EUR,
     ENABLE_EASTER_EGGS,
 )
-from modules.backtester import (
-    backtest_signals,
-    compute_metrics,
-)
 from modules.data_fetcher import (
     get_data_quality_report,
     invalidate_cache,
@@ -25,8 +21,10 @@ from modules.easter_eggs import (
     check_easter_egg,
 )
 from modules.explainer import explain_decision
+from modules.metrics import compute_metrics
 from modules.predictor import SIGNAL_FUNCTIONS, predict
 from modules.sentiment_analyzer import analyze_news
+from modules.signal_backtest import backtest_signals
 from modules.stats import VERDICT_TEXT, summarize_accuracy, summarize_by_method
 from modules.strategies import signals_to_positions
 from modules.strategy_selector import COMPARE_TEXT, compare_with_buy_hold

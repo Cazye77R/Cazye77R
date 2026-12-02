@@ -7,16 +7,13 @@ from config import (
     ENABLE_EASTER_EGGS,
     MAX_CORRELATED_EXPOSURE_PCT,
 )
-from modules.backtester import (
-    PaperTrader,
-    lambo_display,
-    lambo_progress,
-)
 from modules.easter_eggs import (
     CURRENCY_UNLOCK_CLICKS,
     get_currency_display,
     get_trade_count_egg,
 )
+from modules.lambo import lambo_display, lambo_progress
+from modules.paper_trader import PaperTrader
 from modules.risk_manager import _ticker_market
 
 from ui.charts import GREEN, RED, equity_chart

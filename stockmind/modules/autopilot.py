@@ -21,9 +21,9 @@ from typing import Any, Callable
 
 from config import DATA_DIR
 
-from modules.backtester import PaperTrader
 from modules.data_fetcher import fetch_ohlcv
 from modules.logger import logger
+from modules.paper_trader import PaperTrader
 from modules.strategy_selector import select_strategy
 
 STOP_FILE = "AUTOPILOT_STOP"

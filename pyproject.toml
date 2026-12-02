@@ -31,6 +31,9 @@ module = [
     "modules.llm_providers.ollama_provider",
     "modules.llm_providers.nvidia_provider",
     "modules.backtester",
+    "modules.paper_trader",
+    "modules.signal_backtest",
+    "modules.metrics",
     "modules.walk_forward",
 ]
 warn_unused_ignores = false

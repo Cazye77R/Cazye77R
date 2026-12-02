@@ -14,7 +14,7 @@ import argparse
 import sys
 
 from modules.autopilot import run_forever, run_once, stop_path
-from modules.backtester import PaperTrader
+from modules.paper_trader import PaperTrader
 
 
 def main(argv: list[str] | None = None) -> int:
