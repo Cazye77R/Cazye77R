@@ -5,6 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from modules.model_candidates import MODEL_CANDIDATES
 from modules.strategies import STRATEGIES
 from modules.strategy_selector import VERDICT_TEXT, SelectionResult, select_strategy
 
@@ -41,14 +42,24 @@ def _equity_fig(res: SelectionResult) -> go.Figure:
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _run(ticker: str, train_window: int, test_window: int, cost_bps: float) -> SelectionResult:
+def _run(
+    ticker: str,
+    train_window: int,
+    test_window: int,
+    cost_bps: float,
+    model_candidates: tuple[str, ...] = (),
+) -> SelectionResult:
     df = cached_ohlcv(ticker, "10y")
     if df is None or df.empty:
         raise ValueError(
             df.attrs.get("error", "Keine Daten.") if df is not None else "Keine Daten."
         )
     return select_strategy(
-        df, train_window=train_window, test_window=test_window, cost_bps=cost_bps
+        df,
+        train_window=train_window,
+        test_window=test_window,
+        cost_bps=cost_bps,
+        model_candidates=model_candidates,
     )
 
 
@@ -64,12 +75,31 @@ def render(ticker: str) -> None:
     test_window = c2.select_slider("Test-Fenster (Tage)", [21, 42, 63, 126], value=63)
     cost_bps = c3.slider("Kosten je Wechsel (Basispunkte)", 0, 50, 10)
 
+    m1, m2 = st.columns(2)
+    use_ml = m1.checkbox(
+        "ML-Modell mittesten",
+        value=True,
+        key="lab_ml",
+        help="Gradient Boosting auf den App-Merkmalen, je Fenster neu trainiert.",
+    )
+    lstm_ok = MODEL_CANDIDATES["lstm"].available()
+    use_lstm = m2.checkbox(
+        "LSTM mittesten",
+        value=False,
+        key="lab_lstm",
+        disabled=not lstm_ok,
+        help="Rendite-LSTM aus stock_model, je Fenster neu trainiert (einige Sekunden)."
+        if lstm_ok
+        else "Benötigt PyTorch: pip install torch",
+    )
+    models = tuple(k for k, on in (("ml_gbm", use_ml), ("lstm", use_lstm and lstm_ok)) if on)
+
     if st.button("🧪 Beste Strategie finden", type="primary", key="btn_lab"):
         with st.spinner("Teste alle Strategien (10 Jahre Historie)…"):
             try:
                 st.session_state["lab_result"] = {
                     "ticker": ticker,
-                    "res": _run(ticker, train_window, test_window, float(cost_bps)),
+                    "res": _run(ticker, train_window, test_window, float(cost_bps), models),
                 }
             except ValueError as exc:
                 st.session_state["lab_result"] = None
@@ -109,7 +139,12 @@ def render(ticker: str) -> None:
 
     st.plotly_chart(_equity_fig(res), width="stretch")
 
-    st.markdown("**Strategie-Familien (Out-of-Sample, Parameter jeweils im Fenster gewählt)**")
+    st.markdown(
+        "**Alle Kandidaten (Out-of-Sample; Parameter bzw. Modelle je Fenster gewählt/trainiert)**"
+    )
+    st.caption(
+        "t vs. B&H: über +2 signifikant besser, unter −2 signifikant schlechter als Buy & Hold."
+    )
     fam = pd.DataFrame(res.family_oos.values()).rename(
         columns={
             "label": "Strategie",
@@ -117,6 +152,7 @@ def render(ticker: str) -> None:
             "sharpe": "Sharpe",
             "max_drawdown_pct": "Max DD %",
             "days": "Tage",
+            "t_vs_bh": "t vs. B&H",
         }
     )
     st.dataframe(fam.sort_values("Sharpe", ascending=False), width="stretch", hide_index=True)

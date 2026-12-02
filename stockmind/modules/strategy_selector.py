@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from modules.model_candidates import MODEL_CANDIDATES, walk_forward_positions
 from modules.strategies import (
     STRATEGIES,
     annualized_sharpe,
@@ -136,6 +137,7 @@ def select_strategy(
     train_window: int = 504,
     test_window: int = 63,
     cost_bps: float = 10.0,
+    model_candidates: tuple[str, ...] = (),
 ) -> SelectionResult:
     """
     Führt die automatische Walk-Forward-Auswahl aus.
@@ -145,6 +147,10 @@ def select_strategy(
         train_window: Handelstage zum Auswählen der Strategie (Standard 2 Jahre).
         test_window:  Handelstage, die die gewählte Strategie ungesehen handelt.
         cost_bps:     Kosten je Positionswechsel in Basispunkten.
+        model_candidates: Schlüssel aus ``MODEL_CANDIDATES`` (z. B. "ml_gbm", "lstm").
+                      Sie werden pro Fenster neu trainiert und erscheinen in der
+                      Familien-Tabelle; an der Auto-Auswahl nehmen sie nicht teil,
+                      weil ihr Train-Score in-sample und damit geschönt wäre.
     """
     n = len(df)
     if n < train_window + MIN_OOS_DAYS:
@@ -199,8 +205,25 @@ def select_strategy(
     family_oos = {}
     for fam, pieces in fam_pieces.items():
         if pieces:
-            m = _oos_metrics(pd.concat(pieces))
-            family_oos[fam] = {"label": STRATEGIES[fam].label, **m}
+            r = pd.concat(pieces)
+            family_oos[fam] = {
+                "label": STRATEGIES[fam].label,
+                **_oos_metrics(r),
+                "t_vs_bh": round(_tstat(r - bh.reindex(r.index)), 2),
+            }
+
+    test_end = train_window + len(folds) * test_window
+    for key in model_candidates:
+        cand = MODEL_CANDIDATES.get(key)
+        if cand is None or not cand.available():
+            continue
+        pos = walk_forward_positions(df, key, train_window, test_window)
+        r = simulate(df["Close"], pos, cost_bps).iloc[train_window:test_end]
+        family_oos[key] = {
+            "label": f"{cand.label} – je Fenster neu trainiert",
+            **_oos_metrics(r),
+            "t_vs_bh": round(_tstat(r - bh.reindex(r.index)), 2),
+        }
 
     excess = oos - bh
     t = _tstat(excess)

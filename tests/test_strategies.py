@@ -176,3 +176,43 @@ def test_compare_with_buy_hold_matches_lab_costs():
     assert res["time_in_market_pct"] == 100.0
     flat = compare_with_buy_hold(df["Close"], pd.Series(0.0, index=df.index))
     assert flat["strategy"]["total_return_pct"] == 0.0
+
+
+def _ar1(n=1100, phi=0.3, seed=0):
+    rng = np.random.default_rng(seed)
+    e = rng.normal(0, 0.01, n)
+    r = np.zeros(n)
+    for i in range(1, n):
+        r[i] = phi * r[i - 1] + e[i]
+    return _ohlc(100 * np.exp(np.cumsum(r)))
+
+
+@pytest.mark.parametrize("key", ["ml_gbm", "lstm"])
+def test_model_candidates_are_causal(key):
+    if key == "lstm":
+        pytest.importorskip("torch")
+    from modules.model_candidates import walk_forward_positions
+
+    df = _ar1(800)
+    a = walk_forward_positions(df, key, 252, 63)
+    tampered = df.copy()
+    tampered.iloc[700:, :4] *= 1.7
+    b = walk_forward_positions(tampered, key, 252, 63)
+    # Bis zum Ende des Fensters VOR der Manipulation identisch
+    assert (a.iloc[:693] == b.iloc[:693]).all()
+    assert set(a.unique()) <= {0.0, 1.0}
+    assert (a.iloc[:252] == 0).all()  # vor dem ersten Test-Fenster keine Position
+
+
+def test_lstm_finds_real_structure_in_ar1_series():
+    pytest.importorskip("torch")
+    df = _ar1(1100, phi=0.3)
+    res = select_strategy(df, train_window=252, test_window=63, model_candidates=("lstm",))
+    assert res.family_oos["lstm"]["t_vs_bh"] > 1.0
+
+
+def test_model_candidates_do_not_enter_auto_selection():
+    df = _random_walk(900, seed=8)
+    res = select_strategy(df, train_window=252, test_window=63, model_candidates=("ml_gbm",))
+    assert "ml_gbm" in res.family_oos
+    assert all("ML" not in f.choice for f in res.folds)

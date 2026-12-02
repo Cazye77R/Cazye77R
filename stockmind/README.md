@@ -81,6 +81,19 @@ Browser öffnet sich automatisch unter **http://localhost:8501**
 - **Auto-Modus**: UCB1-Algorithmus wählt automatisch die beste Methode
 - **Backtesting**: Strategie-Backtest mit Equity Curve & Sharpe Ratio
 
+### 🧪 Strategie-Labor (Tab 1 → Training & Backtesting)
+
+Der gemeinsame Maßstab für alles, was Signale erzeugt:
+
+- 10 Regel-Strategien mit Parameter-Gittern werden per Walk-Forward getestet: Auswahl
+  nur auf der Vergangenheit, Bewertung auf dem folgenden, ungesehenen Zeitraum.
+- Optional laufen **ML (Gradient Boosting)** und **LSTM** (aus `stock_model/`, benötigt
+  `pip install torch`) mit: Sie werden je Fenster neu trainiert und unter denselben
+  Kosten gegen Buy & Hold verglichen (t-Wert).
+- Der Backtesting-Tab zeigt zusätzlich denselben „Labor-Maßstab“.
+- Die LLM-Trainingszyklen sehen nur anonymisierte Kurse (kein Ticker, kein Datum, auf 100
+  normiert), damit das Modell sich nicht an historische Verläufe „erinnern“ kann.
+
 ### 💰 Tab 2 – Paper Trading
 - Starte mit virtuellem Kapital (Standard: 10.000 €)
 - Manuelle Orders oder vollautomatischer KI-Handel
