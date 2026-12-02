@@ -134,7 +134,7 @@ class TestSecureModelLoading:
 
     def test_legacy_pkl_is_ignored(self, tmp_path, monkeypatch):
         """Eine alte .pkl-Datei darf weder geladen noch angefasst werden."""
-        import modules.trainer as trainer_mod
+        import modules.ml_model as trainer_mod
         monkeypatch.setattr(trainer_mod, "TRAINING_STATE_DIR", str(tmp_path))
 
         ticker = "LEGACY"
@@ -148,7 +148,7 @@ class TestSecureModelLoading:
 
     def test_joblib_without_hash_is_rejected(self, tmp_path, monkeypatch):
         """joblib ohne Prüfsummen-Datei → None (nicht vertrauenswürdig)."""
-        import modules.trainer as trainer_mod
+        import modules.ml_model as trainer_mod
         monkeypatch.setattr(trainer_mod, "TRAINING_STATE_DIR", str(tmp_path))
 
         ticker = "NOHASH"
@@ -158,7 +158,7 @@ class TestSecureModelLoading:
 
     def test_joblib_with_valid_hash_loads(self, tmp_path, monkeypatch):
         """joblib mit passender Prüfsumme lädt und liefert intakte Vorhersagen."""
-        import modules.trainer as trainer_mod
+        import modules.ml_model as trainer_mod
         monkeypatch.setattr(trainer_mod, "TRAINING_STATE_DIR", str(tmp_path))
 
         ticker = "VALID"
@@ -177,7 +177,7 @@ class TestSecureModelLoading:
 
     def test_tampered_joblib_is_rejected(self, tmp_path, monkeypatch):
         """Nachträglich veränderte joblib-Datei → Prüfsummen-Mismatch → None."""
-        import modules.trainer as trainer_mod
+        import modules.ml_model as trainer_mod
         monkeypatch.setattr(trainer_mod, "TRAINING_STATE_DIR", str(tmp_path))
 
         ticker = "TAMPERED"
@@ -189,14 +189,14 @@ class TestSecureModelLoading:
 
     def test_no_model_returns_none(self, tmp_path, monkeypatch):
         """Wenn kein Modell existiert, muss None zurückkommen."""
-        import modules.trainer as trainer_mod
+        import modules.ml_model as trainer_mod
         monkeypatch.setattr(trainer_mod, "TRAINING_STATE_DIR", str(tmp_path))
 
         assert trainer_mod.load_model("NONEXISTENT") is None
 
     def test_train_writes_hash_file(self, tmp_path, monkeypatch):
         """Der von train() genutzte Dump-Pfad erzeugt eine .sha256-Datei."""
-        import modules.trainer as trainer_mod
+        import modules.ml_model as trainer_mod
         monkeypatch.setattr(trainer_mod, "TRAINING_STATE_DIR", str(tmp_path))
 
         ticker = "HASHED"
@@ -210,14 +210,14 @@ class TestSecureModelLoading:
 
 class TestModelPath:
     def test_extension_is_joblib(self, tmp_path, monkeypatch):
-        import modules.trainer as trainer_mod
+        import modules.ml_model as trainer_mod
         monkeypatch.setattr(trainer_mod, "TRAINING_STATE_DIR", str(tmp_path))
         p = trainer_mod._model_path("AAPL")
         assert p.suffix == ".joblib"
 
     def test_ticker_path_traversal_is_neutralized(self, tmp_path, monkeypatch):
         """Ticker mit Pfad-Separatoren dürfen das State-Verzeichnis nicht verlassen."""
-        import modules.trainer as trainer_mod
+        import modules.ml_model as trainer_mod
         monkeypatch.setattr(trainer_mod, "TRAINING_STATE_DIR", str(tmp_path))
         p = trainer_mod._model_path("../../etc/passwd")
         assert p.parent == tmp_path
