@@ -251,3 +251,20 @@ def max_drawdown_pct(returns: pd.Series) -> float:
 
 def total_return_pct(returns: pd.Series) -> float:
     return float(((1 + returns).prod() - 1) * 100) if len(returns) else 0.0
+
+
+def signals_to_positions(signals: pd.Series) -> pd.Series:
+    """KAUFEN/HALTEN/VERKAUFEN-Signale in eine Long/Flat-Position (0/1) übersetzen.
+
+    KAUFEN öffnet, VERKAUFEN schließt, HALTEN behält den bisherigen Zustand –
+    so wie ``backtest_signals`` handelt.
+    """
+    state = 0.0
+    out = []
+    for sig in signals:
+        if sig == "KAUFEN":
+            state = 1.0
+        elif sig == "VERKAUFEN":
+            state = 0.0
+        out.append(state)
+    return pd.Series(out, index=signals.index, dtype=float)

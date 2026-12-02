@@ -28,6 +28,8 @@ from modules.explainer import explain_decision
 from modules.predictor import SIGNAL_FUNCTIONS, predict
 from modules.sentiment_analyzer import analyze_news
 from modules.stats import VERDICT_TEXT, summarize_accuracy, summarize_by_method
+from modules.strategies import signals_to_positions
+from modules.strategy_selector import COMPARE_TEXT, compare_with_buy_hold
 from modules.trainer import (
     _BANDIT_NAMES,
     StockTrainer,
@@ -771,8 +773,14 @@ def render() -> None:
                             sig_s,
                             initial_cash=bt_budget,
                         )
+                    # Gemeinsamer Maßstab mit dem Strategie-Labor (gleiche Kosten/Ausführung)
+                    lab_cmp = compare_with_buy_hold(
+                        df_bt["Close"],
+                        signals_to_positions(sig_s.reindex(df_bt.index).fillna("HALTEN")),
+                    )
                     # Ergebnis persistieren – überlebt jede weitere Interaktion
                     st.session_state.backtest_result = {
+                        "lab_cmp": lab_cmp,
                         "result": result,
                         "method": bt_method,
                         "budget": bt_budget,
@@ -800,6 +808,23 @@ def render() -> None:
                 bc3.metric("Win-Rate", f"{result.win_rate:.0%}")
                 bc4.metric("Max Drawdown", f"{result.max_drawdown_pct:.2f}%")
                 bc5.metric("Sharpe", f"{result.sharpe_ratio:.2f}")
+                _cmp = _bt.get("lab_cmp")
+                if _cmp:
+                    _txt = (
+                        f"**Labor-Maßstab** (gleiche Kosten wie im Strategie-Labor, "
+                        f"{_cmp['cost_bps']:.0f} bp je Wechsel): Rendite "
+                        f"{_cmp['strategy']['total_return_pct']:+.1f}% vs. Buy & Hold "
+                        f"{_cmp['buy_hold']['total_return_pct']:+.1f}% · Sharpe "
+                        f"{_cmp['strategy']['sharpe']:.2f} vs. {_cmp['buy_hold']['sharpe']:.2f} · "
+                        f"investiert {_cmp['time_in_market_pct']:.0f}% der Zeit · "
+                        f"t = {_cmp['excess_tstat']:+.2f} → {COMPARE_TEXT[_cmp['verdict']]}"
+                    )
+                    st.info(_txt)
+                    st.caption(
+                        "Die Methode wurde nicht auf diesen Daten ausgesucht, aber du hast sie "
+                        "eventuell nach Ansicht der Ergebnisse gewählt – ehrlich vergleichen kann "
+                        "nur das Strategie-Labor (Auswahl ohne Blick auf die Testdaten)."
+                    )
 
                 if result.equity_curve:
                     eq_idx = _bt["index"][-len(result.equity_curve) :]

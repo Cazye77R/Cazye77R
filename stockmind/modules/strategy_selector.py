@@ -253,3 +253,42 @@ VERDICT_TEXT = {
         "Märkte sind schwer zu schlagen."
     ),
 }
+
+
+def compare_with_buy_hold(close: pd.Series, positions: pd.Series, cost_bps: float = 10.0) -> dict:
+    """
+    Gemeinsamer Maßstab für JEDE Signalquelle (Backtesting-Tab, Labor, Modelle).
+
+    Gleiche Ausführung (nächster Close) und gleiche Kosten wie das Labor;
+    Urteil über die t-Statistik der täglichen Überrendite gegenüber Buy & Hold.
+    Achtung: Ein Urteil ist nur out-of-sample aussagekräftig – wurde die
+    Methode auf denselben Daten ausgesucht oder angepasst, ist es geschönt.
+    """
+    pos = positions.reindex(close.index).fillna(0.0)
+    strat = simulate(close, pos, cost_bps)
+    bh = simulate(close, pd.Series(1.0, index=close.index), cost_bps)
+    t = _tstat(strat - bh)
+    if len(strat) < MIN_OOS_DAYS:
+        verdict = "zu_wenig_daten"
+    elif t > 1.96:
+        verdict = "besser"
+    elif t < -1.96:
+        verdict = "schlechter"
+    else:
+        verdict = "unklar"
+    return {
+        "strategy": _oos_metrics(strat),
+        "buy_hold": _oos_metrics(bh),
+        "excess_tstat": round(t, 2),
+        "time_in_market_pct": round(float(pos.mean()) * 100, 1),
+        "verdict": verdict,
+        "cost_bps": cost_bps,
+    }
+
+
+COMPARE_TEXT = {
+    "zu_wenig_daten": "zu wenig Daten für ein Urteil",
+    "besser": "signifikant besser als Buy & Hold",
+    "schlechter": "signifikant schlechter als Buy & Hold",
+    "unklar": "kein belastbarer Unterschied zu Buy & Hold",
+}

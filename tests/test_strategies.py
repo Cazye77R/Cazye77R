@@ -155,3 +155,24 @@ def test_strategy_trade_buys_then_is_idempotent_then_sells(tmp_path, monkeypatch
     assert e3["decision"] in {"SELL", "STOP_LOSS"}
     assert "TEST" not in pt.load().positions
     assert pt.strategy_trade("TEST", "gibtsnicht", {})["decision"] == "SKIP"
+
+
+def test_signals_to_positions_holds_state():
+    from modules.strategies import signals_to_positions
+
+    s = pd.Series(["HALTEN", "KAUFEN", "HALTEN", "VERKAUFEN", "HALTEN", "KAUFEN"])
+    assert signals_to_positions(s).tolist() == [0, 1, 1, 0, 0, 1]
+
+
+def test_compare_with_buy_hold_matches_lab_costs():
+    from modules.strategy_selector import compare_with_buy_hold
+
+    df = _random_walk(400, seed=4)
+    always = pd.Series(1.0, index=df.index)
+    res = compare_with_buy_hold(df["Close"], always)
+    # Dauerhaft investiert == Buy & Hold (gleiche Kosten) -> kein Unterschied
+    assert res["strategy"] == res["buy_hold"]
+    assert res["verdict"] == "unklar"
+    assert res["time_in_market_pct"] == 100.0
+    flat = compare_with_buy_hold(df["Close"], pd.Series(0.0, index=df.index))
+    assert flat["strategy"]["total_return_pct"] == 0.0
