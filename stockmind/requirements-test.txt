@@ -1,0 +1,11 @@
+# Abhängigkeiten für Tests und Typ-Prüfung (CI und lokal)
+# Die Tests prüfen auch Datenladen (yfinance) und die Streamlit-Oberfläche
+# (AppTest) – daher die vollen App-Abhängigkeiten.
+-r requirements.txt
+
+# --- Tests ---
+pytest-cov>=5.0
+
+# --- Typ-Prüfung ---
+mypy>=1.10
+types-requests>=2.28
