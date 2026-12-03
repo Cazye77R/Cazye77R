@@ -215,3 +215,87 @@ def test_model_candidates_do_not_enter_auto_selection():
     res = select_strategy(df, train_window=252, test_window=63, model_candidates=("ml_gbm",))
     assert "ml_gbm" in res.family_oos
     assert all("ML" not in f.choice for f in res.folds)
+
+
+def _daily(n, seed, drift=0.0005, vol=0.02):
+    rng = np.random.default_rng(seed)
+    idx = pd.date_range("2019-01-01", periods=n, freq="D")
+    c = pd.Series(100 * np.exp(np.cumsum(rng.normal(drift, vol, n))), index=idx)
+    return pd.DataFrame({"Open": c, "High": c * 1.01, "Low": c * 0.99, "Close": c, "Volume": 1e6})
+
+
+def test_equal_weights_caps_and_keeps_cash():
+    from modules.portfolio_lab import equal_weights
+
+    active = pd.DataFrame({"A": [1, 1, 0, 1], "B": [1, 0, 0, 1], "C": [0, 0, 0, 1]}, dtype=float)
+    w = equal_weights(active, max_weight=0.35)
+    assert w.iloc[0].tolist() == [0.35, 0.35, 0.0]  # 2 aktiv: je 50 % -> gedeckelt
+    assert w.iloc[1].tolist() == [0.35, 0.0, 0.0]
+    assert w.iloc[2].sum() == 0.0  # niemand aktiv -> Cash
+    assert w.iloc[3].tolist() == pytest.approx([1 / 3] * 3)
+
+
+def test_portfolio_lab_mixed_stock_and_crypto():
+    from modules.portfolio_lab import run_portfolio_lab
+
+    crypto = _daily(1100, 1)
+    stock = _daily(1100, 2, vol=0.01)
+    stock = stock[stock.index.dayofweek < 5]  # Aktien: nur Werktage
+    res = run_portfolio_lab({"BTC-USD": crypto, "AAPL": stock}, train_window=252, test_window=63)
+    m = res.metrics
+    assert m["periods_per_year"] == 365
+    assert len(res.portfolio_returns) == len(res.basket_returns) >= 120
+    assert (res.weights.sum(axis=1) <= 0.7 + 1e-9).all()  # 2 Werte x 35 %
+    assert set(res.target_weights) == {"BTC-USD", "AAPL"}
+    assert res.verdict in {"besser", "schlechter", "unklar"}
+
+
+def test_portfolio_lab_reports_symbols_without_enough_data():
+    from modules.portfolio_lab import run_portfolio_lab
+
+    res = run_portfolio_lab(
+        {"BTC-USD": _daily(1000, 3), "NEW-USD": _daily(200, 4)}, train_window=252, test_window=63
+    )
+    assert "NEW-USD" in res.errors and "BTC-USD" in res.per_symbol
+
+
+def test_watchlist_parse_save_load(tmp_path):
+    from modules.watchlist import DEFAULT_WATCHLIST, load_watchlist, parse_tickers, save_watchlist
+
+    assert parse_tickers("aapl, btc-usd\nSAP.DE;aapl  ,, ok!") == [
+        "AAPL",
+        "BTC-USD",
+        "SAP.DE",
+    ]
+    p = tmp_path / "w.txt"
+    assert load_watchlist(p) == DEFAULT_WATCHLIST
+    save_watchlist(["ETH-USD", "MSFT"], p)
+    assert load_watchlist(p) == ["ETH-USD", "MSFT"]
+
+
+def test_portfolio_tab_renders_end_to_end(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    frames = {"BTC-USD": _daily(1100, 1), "AAPL": _daily(1100, 2, vol=0.01)}
+
+    def app():
+        from unittest import mock
+
+        import streamlit as st
+        import ui.tab_portfolio as tp
+
+        frames = st.session_state["frames"]
+        with (
+            mock.patch.object(tp, "cached_ohlcv", side_effect=lambda t, p: frames[t]),
+            mock.patch.object(tp, "save_watchlist"),
+            mock.patch.object(tp, "load_watchlist", return_value=list(frames)),
+        ):
+            tp.render()
+
+    at = AppTest.from_function(app, default_timeout=120)
+    at.session_state["frames"] = frames
+    at.run()
+    at.button(key="btn_pf_run").click().run()
+    assert not at.exception
+    assert any("Je Wert" in m.value for m in at.markdown)
+    assert len(at.dataframe) >= 1

@@ -58,6 +58,9 @@ class SelectionResult:
     current: dict = field(
         default_factory=dict
     )  # aktuelle Empfehlung (auf letztem Train-Fenster gewählt)
+    # Position (0/1) der jeweils gewählten Strategie auf den Test-Tagen – Basis
+    # für das Portfolio-Labor (Gewichtung über mehrere Werte)
+    oos_positions: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
 
 
 def _label(key: str, params: dict) -> str:
@@ -178,6 +181,7 @@ def select_strategy(
 
     folds: list[Fold] = []
     auto_pieces: list[pd.Series] = []
+    auto_pos_pieces: list[pd.Series] = []
     bh_pieces: list[pd.Series] = []
     fam_pieces: dict[str, list[pd.Series]] = {f: [] for f in families}
 
@@ -198,6 +202,7 @@ def select_strategy(
         test_ret = returns.iloc[test_idx, bi]
         bh_ret = returns[bh_col].iloc[test_idx]
         auto_pieces.append(test_ret)
+        auto_pos_pieces.append(positions.iloc[test_idx, bi])
         bh_pieces.append(bh_ret)
         folds.append(
             Fold(
@@ -274,7 +279,9 @@ def select_strategy(
             "position_now": "INVESTIERT" if float(positions[col].iloc[-1]) >= 0.5 else "CASH",
         }
 
-    return SelectionResult(folds, oos, bh, family_oos, metrics, verdict, current)
+    return SelectionResult(
+        folds, oos, bh, family_oos, metrics, verdict, current, pd.concat(auto_pos_pieces)
+    )
 
 
 VERDICT_TEXT = {

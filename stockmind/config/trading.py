@@ -95,8 +95,12 @@ SLIPPAGE_DAILY_VOLUME_DEFAULT: float = _env_float(
 MAX_RISK_PER_TRADE_PCT: float = _env_float("MAX_RISK_PER_TRADE_PCT", 2.0, lo=0.1, hi=100.0)
 MAX_POSITION_SIZE_PCT: float = _env_float("MAX_POSITION_SIZE_PCT", 25.0, lo=1.0, hi=100.0)
 MAX_DRAWDOWN_PCT: float = _env_float("MAX_DRAWDOWN_PCT", 15.0, lo=1.0, hi=100.0)
+# Obergrenze je Markt-Gruppe (DE / US / CRYPTO). 100 = aus: gemischte Watchlists
+# dürfen z. B. komplett aus Krypto bestehen; die Streuung regelt die Grenze je Wert.
 MAX_CORRELATED_EXPOSURE_PCT: float = _env_float(
-    "MAX_CORRELATED_EXPOSURE_PCT", 40.0, lo=1.0, hi=100.0
+    "MAX_CORRELATED_EXPOSURE_PCT", 100.0, lo=1.0, hi=100.0
 )
+# Obergrenze je einzelnem Wert in % des Portfoliowerts (verhindert "alles auf einen Coin")
+MAX_SYMBOL_EXPOSURE_PCT: float = _env_float("MAX_SYMBOL_EXPOSURE_PCT", 35.0, lo=1.0, hi=100.0)
 STOP_LOSS_ATR_MULTIPLE: float = _env_float("STOP_LOSS_ATR_MULTIPLE", 2.0, lo=0.1)
 TAKE_PROFIT_ATR_MULTIPLE: float = _env_float("TAKE_PROFIT_ATR_MULTIPLE", 3.0, lo=0.1)

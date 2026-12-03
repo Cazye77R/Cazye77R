@@ -9,6 +9,7 @@ Die eigentliche UI liegt im Paket ``ui/``:
     ui/charts.py       Plotly-Figuren
     ui/sidebar.py      Sidebar
     ui/tab_analyse.py  Tab 1 – Analyse & Training
+    ui/tab_portfolio.py Portfolio-Labor (Watchlist)
     ui/tab_trading.py  Tab 2 – Paper Trading
     ui/tab_models.py   Tab 3 – Modell-Manager
 """
@@ -26,7 +27,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-from ui import sidebar, tab_analyse, tab_models, tab_trading  # noqa: E402
+from ui import sidebar, tab_analyse, tab_models, tab_portfolio, tab_trading  # noqa: E402
 from ui.state import init_session, startup_check  # noqa: E402
 from ui.style import inject_css  # noqa: E402
 
@@ -36,9 +37,10 @@ startup_check()
 
 sidebar.render_sidebar()
 
-tab1, tab2, tab3 = st.tabs(
+tab1, tab_pf, tab2, tab3 = st.tabs(
     [
         "📊 Analyse & Training",
+        "🗂️ Portfolio-Labor",
         "💰 Paper Trading",
         "⚙️ Modell-Manager",
     ]
@@ -46,6 +48,8 @@ tab1, tab2, tab3 = st.tabs(
 
 with tab1:
     tab_analyse.render()
+with tab_pf:
+    tab_portfolio.render()
 with tab2:
     tab_trading.render()
 with tab3:

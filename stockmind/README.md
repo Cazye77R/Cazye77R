@@ -94,6 +94,14 @@ Der gemeinsame Maßstab für alles, was Signale erzeugt:
 - Die LLM-Trainingszyklen sehen nur anonymisierte Kurse (kein Ticker, kein Datum, auf 100
   normiert), damit das Modell sich nicht an historische Verläufe „erinnern“ kann.
 
+### 🗂️ Portfolio-Labor
+
+Eine gemischte Watchlist (z. B. `AAPL, SAP.DE, BTC-USD, ETH-USD`) wird gemeinsam getestet:
+je Wert Walk-Forward-Auswahl, Kapital gleich verteilt auf alle Werte mit Signal „investiert“
+(höchstens 35 % je Wert, Rest Cash), Vergleich mit Buy & Hold des Korbs. Die Watchlist wird in
+`data/watchlist.txt` gespeichert. Markt-Regeln: Krypto 365 Tage/Jahr und 0,1 % Gebühr, Aktien
+252 Tage und 1 € je Order plus Spread; das Paper-Konto rechnet USD-Kurse in EUR um.
+
 ### 💰 Tab 2 – Paper Trading
 - Starte mit virtuellem Kapital (Standard: 10.000 €)
 - Manuelle Orders oder vollautomatischer KI-Handel

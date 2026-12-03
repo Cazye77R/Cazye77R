@@ -5,7 +5,6 @@ import streamlit as st
 from config import (
     ANALYSIS_METHODS,
     ENABLE_EASTER_EGGS,
-    MAX_CORRELATED_EXPOSURE_PCT,
 )
 from modules.easter_eggs import (
     CURRENCY_UNLOCK_CLICKS,
@@ -15,7 +14,7 @@ from modules.easter_eggs import (
 from modules.lambo import lambo_display, lambo_progress
 from modules.markets import currency, to_eur, trade_costs
 from modules.paper_trader import PaperTrader
-from modules.risk_manager import _ticker_market
+from modules.risk_manager import RiskManager
 
 from ui.charts import GREEN, RED, equity_chart
 from ui.state import cached_check_llm, cached_ohlcv, current_provider
@@ -173,45 +172,25 @@ def render() -> None:
                 st.metric("Menge (ca.)", f"{qty_est:.4f}")
 
             # Live-Vorschau des Risk-Manager-Limits für BUY-Orders: der
-            # Slider erlaubt bis zu 100% Cash-Anteil, aber place_order()
-            # lehnt Orders ab, die das korrelierte Exposure-Limit je
-            # Markt-Gruppe überschreiten (siehe modules/risk_manager.py
-            # check_exposure). Diese Warnung zeigt das VOR dem Klick an,
-            # statt die Order erst danach mit einer kryptischen
-            # Fehlermeldung abzulehnen.
+            # Vorschau: dieselbe Prüfung wie beim Kauf (Drawdown, Grenze je Wert,
+            # ggf. Markt-Gruppe) – zeigt die Ablehnung VOR dem Klick statt danach.
             if pt_dir == "BUY":
                 _pos_val_now = sum(
                     p["quantity"] * (p.get("last_price") or p["avg_price"])
                     for p in pt_state_now.positions.values()
                 )
-                _equity_now = pt_state_now.cash + _pos_val_now
-                if _equity_now > 0:
-                    _market = _ticker_market(ticker_pt)
-                    _already_correlated = sum(
-                        p["quantity"] * (p.get("last_price") or p["avg_price"])
-                        for sym, p in pt_state_now.positions.items()
-                        if _ticker_market(sym) == _market
-                    )
-                    _order_value = (
-                        invest  # Spread/Gebühr sind hier vernachlässigbar für die Vorschau
-                    )
-                    _correlated_pct = (_already_correlated + _order_value) / _equity_now * 100
-                    if _correlated_pct >= MAX_CORRELATED_EXPOSURE_PCT:
-                        _max_order_value = max(
-                            0.0,
-                            _equity_now * MAX_CORRELATED_EXPOSURE_PCT / 100 - _already_correlated,
-                        )
-                        _max_frac = (
-                            min(1.0, _max_order_value / pt_state_now.cash)
-                            if pt_state_now.cash > 0
-                            else 0.0
-                        )
-                        st.warning(
-                            f"⚠️ Diese Order ({_correlated_pct:.0f}% Exposure in Markt-Gruppe "
-                            f"'{_market}') überschreitet das Risk-Manager-Limit von "
-                            f"{MAX_CORRELATED_EXPOSURE_PCT:.0f}% und wird beim Kauf abgelehnt. "
-                            f"Reduziere den Cash-Anteil auf max. ca. {_max_frac:.0%}."
-                        )
+                _ok, _reason = RiskManager().validate_trade(
+                    direction="BUY",
+                    ticker=ticker_pt,
+                    entry_price=price_pt_eur,
+                    equity=pt_state_now.cash + _pos_val_now,
+                    cash=pt_state_now.cash,
+                    positions=pt_state_now.positions,
+                    equity_curve=[e["value"] for e in pt_state_now.equity_ts],
+                    order_value=invest,
+                )
+                if not _ok:
+                    st.warning(f"⚠️ Diese Order würde abgelehnt: {_reason}")
 
             pred_pt = st.session_state.prediction
             sig_str = pred_pt.signal if pred_pt else "MANUELL"

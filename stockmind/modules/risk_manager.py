@@ -14,6 +14,7 @@ from config import (  # noqa: E402
     MAX_DRAWDOWN_PCT,
     MAX_POSITION_SIZE_PCT,
     MAX_RISK_PER_TRADE_PCT,
+    MAX_SYMBOL_EXPOSURE_PCT,
     STOP_LOSS_ATR_MULTIPLE,
     TAKE_PROFIT_ATR_MULTIPLE,
 )
@@ -86,6 +87,7 @@ class RiskManager:
         max_position_size_pct: float = MAX_POSITION_SIZE_PCT,
         max_drawdown_pct: float = MAX_DRAWDOWN_PCT,
         max_correlated_exposure_pct: float = MAX_CORRELATED_EXPOSURE_PCT,
+        max_symbol_exposure_pct: float = MAX_SYMBOL_EXPOSURE_PCT,
         stop_loss_atr_multiple: float = STOP_LOSS_ATR_MULTIPLE,
         take_profit_atr_multiple: float = TAKE_PROFIT_ATR_MULTIPLE,
     ) -> None:
@@ -93,6 +95,7 @@ class RiskManager:
         self.max_position_size_pct = max_position_size_pct
         self.max_drawdown_pct = max_drawdown_pct
         self.max_correlated_exposure_pct = max_correlated_exposure_pct
+        self.max_symbol_exposure_pct = max_symbol_exposure_pct
         self.stop_loss_atr_multiple = stop_loss_atr_multiple
         self.take_profit_atr_multiple = take_profit_atr_multiple
 
@@ -252,13 +255,34 @@ class RiskManager:
             if _ticker_market(sym) == new_market
         )
         correlated_pct = correlated_value / equity * 100
-        ok = correlated_pct < self.max_correlated_exposure_pct
+        # 100 % = Gruppen-Grenze aus (Standard für gemischte Watchlists)
+        ok = (
+            self.max_correlated_exposure_pct >= 100.0
+            or correlated_pct < self.max_correlated_exposure_pct
+        )
         if not ok:
             logger.debug(
                 f"Exposure-Check fehlgeschlagen: {new_market}-Gruppe "
                 f"{correlated_pct:.1f}% >= {self.max_correlated_exposure_pct}%"
             )
         return ok
+
+    def check_symbol_exposure(
+        self,
+        positions: dict,
+        new_ticker: str,
+        equity: float,
+        order_value: float = 0.0,
+    ) -> bool:
+        """
+        Prüft, ob der Wert nach dem Kauf mehr als ``max_symbol_exposure_pct``
+        des Portfolios ausmachen würde (bestehende Position + geplante Order).
+        """
+        if equity <= 0:
+            return True
+        pos = positions.get(new_ticker) or {}
+        value = order_value + pos.get("quantity", 0) * pos.get("avg_price", 0)
+        return value / equity * 100 <= self.max_symbol_exposure_pct + 1e-9
 
     # ------------------------------------------------------------------
     # 5. Gesamtvalidierung
@@ -318,6 +342,13 @@ class RiskManager:
                 f"Korreliertes Exposure-Limit erreicht "
                 f"({self.max_correlated_exposure_pct:.0f}% max für Markt-Gruppe "
                 f"'{_ticker_market(ticker)}')."
+            )
+
+        # 2b. Grenze je einzelnem Wert
+        if not self.check_symbol_exposure(positions, ticker, equity, order_value=order_value):
+            return False, (
+                f"Grenze je Wert erreicht: {ticker} darf höchstens "
+                f"{self.max_symbol_exposure_pct:.0f}% des Portfolios ausmachen."
             )
 
         # 3. Positionsgröße prüfen (wenn Stop-Loss bekannt).
