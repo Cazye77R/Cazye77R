@@ -11,6 +11,7 @@ from config import (
     AVAILABLE_MODELS,
     DEFAULT_BUDGET_EUR,
     ENABLE_EASTER_EGGS,
+    ENABLE_LLM_PREDICTIONS,
 )
 from modules.data_fetcher import (
     get_data_quality_report,
@@ -481,241 +482,246 @@ def render() -> None:
         state = load_state(st.session_state.ticker)
         trainer = StockTrainer()
 
-        sub1, sub2, sub3, sub4 = st.tabs(
-            ["🤖 LLM-Zyklus", "🔄 Auto-Modus", "📊 Backtesting", "🧪 Strategie-Labor"]
-        )
+        if ENABLE_LLM_PREDICTIONS:
+            sub1, sub2, sub3, sub4 = st.tabs(
+                ["🤖 LLM-Zyklus", "🔄 Auto-Modus", "📊 Backtesting", "🧪 Strategie-Labor"]
+            )
+        else:
+            # LLM-Vorhersagen sind aus (ENABLE_LLM_PREDICTIONS=true in .env schaltet sie ein)
+            sub3, sub4 = st.tabs(["📊 Backtesting", "🧪 Strategie-Labor"])
 
-        # ── LLM-Zyklus ──────────────────────────────────────────────────────
-        with sub1:
-            col_m, col_r = st.columns([1, 2])
-            with col_m:
-                t_method = st.selectbox(
-                    "Methode",
-                    [m for m in ANALYSIS_METHODS if m != "Auto (KI wählt)"],
-                    key="train_method_llm",
-                )
-                btn_cycle = st.button(
-                    "▶ Zyklus starten",
-                    use_container_width=True,
-                    type="primary",
-                    key="btn_llm_cycle",
-                )
-                btn_ml = st.button(
-                    "📈 ML-Modell trainieren",
-                    use_container_width=True,
-                    key="btn_ml_train",
-                    help=(
-                        "Trainiert das sklearn-GBM-Modell (TimeSeriesSplit-CV "
-                        "mit Embargo) und speichert es für '🔮 Signal berechnen'."
-                    ),
-                )
-                if btn_ml:
-                    try:
-                        with st.spinner("Trainiere GBM-Modell (5-Fold-CV)…"):
-                            _ml_state = train_ml_model(st.session_state.ticker, df)
-                        st.toast(
-                            f"ML-Training fertig – Balanced Accuracy {_ml_state['accuracy']:.1%}",
-                            icon="✅",
-                        )
-                    except ValueError as _e:
-                        st.error(str(_e))
-            with col_r:
-                if btn_cycle:
-                    if not cached_check_llm(current_provider()):
-                        st.error("LLM offline – Provider im Tab ⚙️ prüfen.")
-                    else:
-                        anim_slot = st.empty()
-                        quote = random.choice(QUOTES)
-                        anim_slot.markdown(
-                            ticker_html()
-                            + f'<div class="sm-quote">"<span class="sm-pulse">⬛</span> '
-                            f"KI analysiert {html.escape(st.session_state.ticker)}… · "
-                            f'{html.escape(quote)}"</div>',
-                            unsafe_allow_html=True,
-                        )
-                        with st.spinner(f"Trainingszyklus ({t_method})…"):
-                            result = trainer.run_training_cycle(
-                                st.session_state.ticker,
-                                t_method,
-                                st.session_state.model,
-                                provider=current_provider(),
-                            )
-                        anim_slot.empty()
-                        if result.get("error"):
-                            st.error(result["error"])
-                        else:
-                            cycle = result.get("cycle", 0)
-                            # Easter Egg einmalig beim Abschluss auswerten
-                            if ENABLE_EASTER_EGGS:
-                                result["_egg"] = check_easter_egg(
-                                    {
-                                        "cycles": cycle,
-                                        "previous_cycles": st.session_state.prev_cycles,
-                                        "accuracy": result.get("overall_accuracy", 0.0),
-                                        "total_return_pct": None,
-                                    }
-                                )
-                            st.session_state.prev_cycles = cycle
-
-                            # Ergebnis persistieren – überlebt so den Rerun
-                            st.session_state.cycle_result = result
-                            st.session_state.last_pred_ticker = st.session_state.ticker
-                            st.session_state.last_pred_signal = result.get("prediction", "?")
-                            st.session_state.last_pred_conf = result.get("confidence", 0.0)
-                            st.session_state.last_pred_time = time.strftime("%H:%M:%S")
-                            st.rerun()
-
-                # Persistiertes Ergebnis rendern (auch nach Rerun sichtbar)
-                _cyc = st.session_state.cycle_result
-                if _cyc and not _cyc.get("error"):
-                    ok = _cyc.get("correct", False)
-                    pred_sig = _cyc.get("prediction", "?")
-                    conf = _cyc.get("confidence", 0.0)
-                    m_acc = _cyc.get("method_accuracy", 0.0)
-                    o_acc = _cyc.get("overall_accuracy", 0.0)
-
-                    mc1, mc2, mc3, mc4 = st.columns(4)
-                    mc1.metric("Vorhersage", pred_sig, "✅ Korrekt" if ok else "❌ Falsch")
-                    mc2.metric("Konfidenz", f"{conf:.0%}")
-                    mc3.metric("Methoden-Acc", f"{m_acc:.1%}")
-                    mc4.metric("Gesamt-Acc", f"{o_acc:.1%}")
-
-                    if _cyc.get("reasoning"):
-                        st.markdown(
-                            quote_html(_cyc["reasoning"][:300]),
-                            unsafe_allow_html=True,
-                        )
-                    egg = _cyc.pop("_egg", None)
-                    if egg:
-                        if CONFETTI_MARKER in egg:
-                            st.balloons()
-                            egg = egg.replace(CONFETTI_MARKER, "")
-                        st.info(egg)
-                else:
-                    st.markdown(
-                        quote_html(random.choice(QUOTES)),
-                        unsafe_allow_html=True,
+        if ENABLE_LLM_PREDICTIONS:
+            # ── LLM-Zyklus ──────────────────────────────────────────────────────
+            with sub1:
+                col_m, col_r = st.columns([1, 2])
+                with col_m:
+                    t_method = st.selectbox(
+                        "Methode",
+                        [m for m in ANALYSIS_METHODS if m != "Auto (KI wählt)"],
+                        key="train_method_llm",
                     )
-
-        # ── Auto-Modus ───────────────────────────────────────────────────────
-        with sub2:
-            col_x, col_y = st.columns([1, 2])
-            with col_x:
-                n_auto = st.slider("Zyklen", 1, 20, 3, key="auto_n")
-
-                # Bandit-Auswahl
-                bandit_idx = (
-                    list(_BANDIT_NAMES).index(st.session_state.bandit_algo)
-                    if st.session_state.bandit_algo in _BANDIT_NAMES
-                    else 0
-                )
-                selected_bandit = st.selectbox(
-                    "Bandit-Algorithmus",
-                    list(_BANDIT_NAMES),
-                    index=bandit_idx,
-                    key="bandit_sel",
-                    help=(
-                        "UCB1: klassisch, für stabile Märkte.\n"
-                        "D-UCB: gewichtet neue Rewards höher, besser bei Regime-Wechseln.\n"
-                        "Thompson: Bayesianisch, adaptiv ohne Tuning."
-                    ),
-                )
-                st.session_state.bandit_algo = selected_bandit
-
-                btn_auto = st.button(
-                    "🔄 Auto starten", use_container_width=True, type="primary", key="btn_auto"
-                )
-            with col_y:
-                if btn_auto:
-                    if not cached_check_llm(current_provider()):
-                        st.error("LLM offline – Provider im Tab ⚙️ prüfen.")
-                    else:
-                        st.markdown(ticker_html(), unsafe_allow_html=True)
-                        last_res = None
-                        log_lines: list[str] = []
-                        with st.status(
-                            f"Auto-Training: {n_auto} Zyklen für "
-                            f"{st.session_state.ticker} [{selected_bandit}]",
-                            expanded=True,
-                        ) as status:
-                            for i in range(n_auto):
-                                status.update(label=f"Zyklus {i + 1}/{n_auto} läuft…")
-                                res = trainer.auto_mode(
+                    btn_cycle = st.button(
+                        "▶ Zyklus starten",
+                        use_container_width=True,
+                        type="primary",
+                        key="btn_llm_cycle",
+                    )
+                    btn_ml = st.button(
+                        "📈 ML-Modell trainieren",
+                        use_container_width=True,
+                        key="btn_ml_train",
+                        help=(
+                            "Trainiert das sklearn-GBM-Modell (TimeSeriesSplit-CV "
+                            "mit Embargo) und speichert es für '🔮 Signal berechnen'."
+                        ),
+                    )
+                    if btn_ml:
+                        try:
+                            with st.spinner("Trainiere GBM-Modell (5-Fold-CV)…"):
+                                _ml_state = train_ml_model(st.session_state.ticker, df)
+                            st.toast(
+                                f"ML-Training fertig – Balanced Accuracy {_ml_state['accuracy']:.1%}",
+                                icon="✅",
+                            )
+                        except ValueError as _e:
+                            st.error(str(_e))
+                with col_r:
+                    if btn_cycle:
+                        if not cached_check_llm(current_provider()):
+                            st.error("LLM offline – Provider im Tab ⚙️ prüfen.")
+                        else:
+                            anim_slot = st.empty()
+                            quote = random.choice(QUOTES)
+                            anim_slot.markdown(
+                                ticker_html()
+                                + f'<div class="sm-quote">"<span class="sm-pulse">⬛</span> '
+                                f"KI analysiert {html.escape(st.session_state.ticker)}… · "
+                                f'{html.escape(quote)}"</div>',
+                                unsafe_allow_html=True,
+                            )
+                            with st.spinner(f"Trainingszyklus ({t_method})…"):
+                                result = trainer.run_training_cycle(
                                     st.session_state.ticker,
+                                    t_method,
                                     st.session_state.model,
-                                    bandit_name=selected_bandit,
                                     provider=current_provider(),
                                 )
-                                last_res = res
-                                if res.get("error"):
-                                    line = f"❌ Zyklus {i + 1}: {res['error']}"
+                            anim_slot.empty()
+                            if result.get("error"):
+                                st.error(result["error"])
+                            else:
+                                cycle = result.get("cycle", 0)
+                                # Easter Egg einmalig beim Abschluss auswerten
+                                if ENABLE_EASTER_EGGS:
+                                    result["_egg"] = check_easter_egg(
+                                        {
+                                            "cycles": cycle,
+                                            "previous_cycles": st.session_state.prev_cycles,
+                                            "accuracy": result.get("overall_accuracy", 0.0),
+                                            "total_return_pct": None,
+                                        }
+                                    )
+                                st.session_state.prev_cycles = cycle
+
+                                # Ergebnis persistieren – überlebt so den Rerun
+                                st.session_state.cycle_result = result
+                                st.session_state.last_pred_ticker = st.session_state.ticker
+                                st.session_state.last_pred_signal = result.get("prediction", "?")
+                                st.session_state.last_pred_conf = result.get("confidence", 0.0)
+                                st.session_state.last_pred_time = time.strftime("%H:%M:%S")
+                                st.rerun()
+
+                    # Persistiertes Ergebnis rendern (auch nach Rerun sichtbar)
+                    _cyc = st.session_state.cycle_result
+                    if _cyc and not _cyc.get("error"):
+                        ok = _cyc.get("correct", False)
+                        pred_sig = _cyc.get("prediction", "?")
+                        conf = _cyc.get("confidence", 0.0)
+                        m_acc = _cyc.get("method_accuracy", 0.0)
+                        o_acc = _cyc.get("overall_accuracy", 0.0)
+
+                        mc1, mc2, mc3, mc4 = st.columns(4)
+                        mc1.metric("Vorhersage", pred_sig, "✅ Korrekt" if ok else "❌ Falsch")
+                        mc2.metric("Konfidenz", f"{conf:.0%}")
+                        mc3.metric("Methoden-Acc", f"{m_acc:.1%}")
+                        mc4.metric("Gesamt-Acc", f"{o_acc:.1%}")
+
+                        if _cyc.get("reasoning"):
+                            st.markdown(
+                                quote_html(_cyc["reasoning"][:300]),
+                                unsafe_allow_html=True,
+                            )
+                        egg = _cyc.pop("_egg", None)
+                        if egg:
+                            if CONFETTI_MARKER in egg:
+                                st.balloons()
+                                egg = egg.replace(CONFETTI_MARKER, "")
+                            st.info(egg)
+                    else:
+                        st.markdown(
+                            quote_html(random.choice(QUOTES)),
+                            unsafe_allow_html=True,
+                        )
+
+            # ── Auto-Modus ───────────────────────────────────────────────────────
+            with sub2:
+                col_x, col_y = st.columns([1, 2])
+                with col_x:
+                    n_auto = st.slider("Zyklen", 1, 20, 3, key="auto_n")
+
+                    # Bandit-Auswahl
+                    bandit_idx = (
+                        list(_BANDIT_NAMES).index(st.session_state.bandit_algo)
+                        if st.session_state.bandit_algo in _BANDIT_NAMES
+                        else 0
+                    )
+                    selected_bandit = st.selectbox(
+                        "Bandit-Algorithmus",
+                        list(_BANDIT_NAMES),
+                        index=bandit_idx,
+                        key="bandit_sel",
+                        help=(
+                            "UCB1: klassisch, für stabile Märkte.\n"
+                            "D-UCB: gewichtet neue Rewards höher, besser bei Regime-Wechseln.\n"
+                            "Thompson: Bayesianisch, adaptiv ohne Tuning."
+                        ),
+                    )
+                    st.session_state.bandit_algo = selected_bandit
+
+                    btn_auto = st.button(
+                        "🔄 Auto starten", use_container_width=True, type="primary", key="btn_auto"
+                    )
+                with col_y:
+                    if btn_auto:
+                        if not cached_check_llm(current_provider()):
+                            st.error("LLM offline – Provider im Tab ⚙️ prüfen.")
+                        else:
+                            st.markdown(ticker_html(), unsafe_allow_html=True)
+                            last_res = None
+                            log_lines: list[str] = []
+                            with st.status(
+                                f"Auto-Training: {n_auto} Zyklen für "
+                                f"{st.session_state.ticker} [{selected_bandit}]",
+                                expanded=True,
+                            ) as status:
+                                for i in range(n_auto):
+                                    status.update(label=f"Zyklus {i + 1}/{n_auto} läuft…")
+                                    res = trainer.auto_mode(
+                                        st.session_state.ticker,
+                                        st.session_state.model,
+                                        bandit_name=selected_bandit,
+                                        provider=current_provider(),
+                                    )
+                                    last_res = res
+                                    if res.get("error"):
+                                        line = f"❌ Zyklus {i + 1}: {res['error']}"
+                                        st.write(line)
+                                        log_lines.append(line)
+                                        break
+                                    ok_sym = "✅" if res.get("correct") else "❌"
+                                    line = (
+                                        f"{ok_sym} Zyklus {i + 1} · "
+                                        f"**{res.get('prediction', '?')}** · "
+                                        f"Methode: {res.get('method', '?')} · "
+                                        f"Acc: {res.get('overall_accuracy', 0):.1%}"
+                                    )
                                     st.write(line)
                                     log_lines.append(line)
-                                    break
-                                ok_sym = "✅" if res.get("correct") else "❌"
-                                line = (
-                                    f"{ok_sym} Zyklus {i + 1} · "
-                                    f"**{res.get('prediction', '?')}** · "
-                                    f"Methode: {res.get('method', '?')} · "
-                                    f"Acc: {res.get('overall_accuracy', 0):.1%}"
-                                )
+                                status.update(label="Fertig!", state="complete")
+
+                            egg = None
+                            if last_res and not last_res.get("error"):
+                                if ENABLE_EASTER_EGGS:
+                                    egg = check_easter_egg(
+                                        {
+                                            "cycles": last_res.get("cycle", 0),
+                                            "previous_cycles": st.session_state.prev_cycles,
+                                            "accuracy": last_res.get("overall_accuracy"),
+                                            "total_return_pct": None,
+                                        }
+                                    )
+                                st.session_state.prev_cycles = last_res.get("cycle", 0)
+                            # Protokoll persistieren – überlebt so den Rerun
+                            st.session_state.auto_result = {
+                                "log": log_lines,
+                                "egg": egg,
+                                "bandit": selected_bandit,
+                            }
+                            st.rerun()
+
+                    # Persistiertes Protokoll rendern (auch nach Rerun sichtbar)
+                    _auto = st.session_state.auto_result
+                    if _auto and _auto.get("log"):
+                        with st.expander(
+                            f"📋 Letzter Auto-Lauf [{_auto.get('bandit', '?')}]",
+                            expanded=True,
+                        ):
+                            for line in _auto["log"]:
                                 st.write(line)
-                                log_lines.append(line)
-                            status.update(label="Fertig!", state="complete")
+                        egg = _auto.pop("egg", None)
+                        if egg:
+                            if CONFETTI_MARKER in egg:
+                                st.balloons()
+                                egg = egg.replace(CONFETTI_MARKER, "")
+                            st.info(egg)
 
-                        egg = None
-                        if last_res and not last_res.get("error"):
-                            if ENABLE_EASTER_EGGS:
-                                egg = check_easter_egg(
-                                    {
-                                        "cycles": last_res.get("cycle", 0),
-                                        "previous_cycles": st.session_state.prev_cycles,
-                                        "accuracy": last_res.get("overall_accuracy"),
-                                        "total_return_pct": None,
-                                    }
-                                )
-                            st.session_state.prev_cycles = last_res.get("cycle", 0)
-                        # Protokoll persistieren – überlebt so den Rerun
-                        st.session_state.auto_result = {
-                            "log": log_lines,
-                            "egg": egg,
-                            "bandit": selected_bandit,
-                        }
-                        st.rerun()
-
-                # Persistiertes Protokoll rendern (auch nach Rerun sichtbar)
-                _auto = st.session_state.auto_result
-                if _auto and _auto.get("log"):
-                    with st.expander(
-                        f"📋 Letzter Auto-Lauf [{_auto.get('bandit', '?')}]",
-                        expanded=True,
-                    ):
-                        for line in _auto["log"]:
-                            st.write(line)
-                    egg = _auto.pop("egg", None)
-                    if egg:
-                        if CONFETTI_MARKER in egg:
-                            st.balloons()
-                            egg = egg.replace(CONFETTI_MARKER, "")
-                        st.info(egg)
-
-                # Bandit A/B-Vergleich (wenn genug History vorhanden)
-                state_now = load_state(st.session_state.ticker)
-                _hist = state_now.get("accuracy_history", [])
-                if len(_hist) >= 6:
-                    st.divider()
-                    section("📊 Bandit-Vergleich (A/B Replay)")
-                    with st.spinner("Berechne Vergleich…"):
-                        _cmp = cached_compare_bandits(_hist)
-                    if _cmp["figure"].data:
-                        st.plotly_chart(_cmp["figure"], width="stretch")
-                        fr = _cmp.get("final_rewards", {})
-                        _cr1, _cr2, _cr3 = st.columns(3)
-                        _cr1.metric("UCB1 Gesamt", f"{fr.get('UCB1', 0):.1f}")
-                        _cr2.metric("D-UCB Gesamt", f"{fr.get('D-UCB', 0):.1f}")
-                        _cr3.metric("Thompson Gesamt", f"{fr.get('Thompson', 0):.1f}")
-                elif len(_hist) > 0:
-                    st.caption(f"A/B-Vergleich ab 6 Zyklen verfügbar ({len(_hist)}/6).")
+                    # Bandit A/B-Vergleich (wenn genug History vorhanden)
+                    state_now = load_state(st.session_state.ticker)
+                    _hist = state_now.get("accuracy_history", [])
+                    if len(_hist) >= 6:
+                        st.divider()
+                        section("📊 Bandit-Vergleich (A/B Replay)")
+                        with st.spinner("Berechne Vergleich…"):
+                            _cmp = cached_compare_bandits(_hist)
+                        if _cmp["figure"].data:
+                            st.plotly_chart(_cmp["figure"], width="stretch")
+                            fr = _cmp.get("final_rewards", {})
+                            _cr1, _cr2, _cr3 = st.columns(3)
+                            _cr1.metric("UCB1 Gesamt", f"{fr.get('UCB1', 0):.1f}")
+                            _cr2.metric("D-UCB Gesamt", f"{fr.get('D-UCB', 0):.1f}")
+                            _cr3.metric("Thompson Gesamt", f"{fr.get('Thompson', 0):.1f}")
+                    elif len(_hist) > 0:
+                        st.caption(f"A/B-Vergleich ab 6 Zyklen verfügbar ({len(_hist)}/6).")
 
         # ── Backtesting ──────────────────────────────────────────────────────
         with sub3:

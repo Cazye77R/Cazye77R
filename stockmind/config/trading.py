@@ -75,6 +75,9 @@ BOLLINGER_STD: float = 2.0
 EXPLORATION_CONSTANT: float = _env_float("EXPLORATION_CONSTANT", 1.414, lo=0.0)
 
 # --- Feature-Flags ---
+# LLM als Vorhersage-Quelle (LLM-Zyklus, Auto-Modus, LLM-Auto-Trade). Standard aus:
+# Vorhersagen kommen von Strategien/Modellen, das LLM erklärt und fasst News zusammen.
+ENABLE_LLM_PREDICTIONS: bool = os.getenv("ENABLE_LLM_PREDICTIONS", "false").lower() == "true"
 # Easter Eggs (Lambo-Währung, Konfetti, versteckte Überraschungen)
 ENABLE_EASTER_EGGS: bool = os.getenv("ENABLE_EASTER_EGGS", "true").lower() == "true"
 

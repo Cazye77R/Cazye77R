@@ -45,6 +45,11 @@ def main(argv: list[str] | None = None) -> int:
         "--budget", type=float, default=None, help="Startkapital des Autopilot-Portfolios"
     )
     ap.add_argument(
+        "--no-explain",
+        action="store_true",
+        help="Keine Zusammenfassung des Laufs durch das LLM (Ollama)",
+    )
+    ap.add_argument(
         "--force",
         action="store_true",
         help="Auch bei Urteil 'schlechter' / 'zu wenig Daten' handeln",
@@ -65,6 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         reselect_days=args.reselect_days,
         max_weight=args.max_weight / 100,
         force_trade=args.force,
+        explain=not args.no_explain,
         log=print,
     )
     try:

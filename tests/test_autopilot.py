@@ -133,3 +133,12 @@ def test_cli_uses_watchlist_when_no_tickers(monkeypatch, tmp_path):
     cli.main(["--once"])
     cli.main(["btc-usd", "--once", "--max-weight", "20"])
     assert seen == [(["ETH-USD", "SAP.DE"], 0.34), (["BTC-USD"], 0.20)]
+
+
+def test_explain_stores_summary(env, tmp_path, monkeypatch):
+    import modules.narrator as nar
+
+    monkeypatch.setattr(nar, "_ask", lambda *a, **k: None)
+    env.run(["AAA"], explain=True)
+    last = autopilot.load_state(tmp_path / "s.json")["_last_summary"]
+    assert last["source"] == "regel" and "AAA" in last["text"]

@@ -5,6 +5,7 @@ import streamlit as st
 from config import (
     ANALYSIS_METHODS,
     ENABLE_EASTER_EGGS,
+    ENABLE_LLM_PREDICTIONS,
 )
 from modules.easter_eggs import (
     CURRENCY_UNLOCK_CLICKS,
@@ -224,12 +225,13 @@ def render() -> None:
             st.info("Bitte im Tab **📊 Analyse** zuerst eine Aktie laden.")
 
     with t_auto:
-        st.info(
-            "**Wann wird fiktiv gekauft?**  \n"
-            "- **KAUF** → KI-Signal = **UP** + Konfidenz **≥ 50 %** + keine offene Position + genug Cash  \n"
-            "- **VERKAUF** → KI-Signal = **DOWN** + Konfidenz **≥ 50 %** + offene Position vorhanden  \n"
-            "- **HALTEN** → Konfidenz zu niedrig, bereits investiert oder kein Signal"
-        )
+        if ENABLE_LLM_PREDICTIONS:
+            st.info(
+                "**Wann wird fiktiv gekauft?**  \n"
+                "- **KAUF** → KI-Signal = **UP** + Konfidenz **≥ 50 %** + keine offene Position + genug Cash  \n"
+                "- **VERKAUF** → KI-Signal = **DOWN** + Konfidenz **≥ 50 %** + offene Position vorhanden  \n"
+                "- **HALTEN** → Konfidenz zu niedrig, bereits investiert oder kein Signal"
+            )
         if st.session_state.ticker:
             aa1, aa2, aa3 = st.columns(3)
             with aa1:
@@ -288,45 +290,53 @@ def render() -> None:
                 pval_str = f" · Portfolio {pval:,.0f} €" if pval else ""
                 return f"{icon} Zyklus {entry.get('cycle', '?')}: {label}{price_str}{pval_str}"
 
-            if st.button(
-                "🚀 Auto-Trade starten",
-                use_container_width=True,
-                type="primary",
-                key="btn_auto_trade",
-            ):
-                if not cached_check_llm(current_provider()):
-                    st.toast("LLM offline.", icon="🚨")
-                    st.error("LLM offline – Provider im Tab ⚙️ prüfen.")
-                else:
-                    st.markdown(ticker_html(), unsafe_allow_html=True)
-                    at_lines: list[str] = []
-                    with st.status(
-                        f"Auto-Trade: {at_cycles} Zyklen",
-                        expanded=True,
-                    ) as at_status:
-                        # Zyklus für Zyklus in der UI treiben → Live-Feedback
-                        # statt eines minutenlangen blockierenden Gesamtaufrufs
-                        for _ci in range(at_cycles):
-                            at_status.update(
-                                label=f"Auto-Trade: Zyklus {_ci + 1}/{at_cycles} läuft…"
-                            )
-                            _cycle_log = pt.auto_trade(
-                                st.session_state.ticker,
-                                st.session_state.model,
-                                cycles=1,
-                                method=at_method,
-                                invest_pct=at_invest,
-                                provider=current_provider(),
-                            )
-                            for entry in _cycle_log:
-                                entry["cycle"] = _ci + 1
-                                line = _at_log_line(entry)
-                                st.write(line)
-                                at_lines.append(line)
-                        at_status.update(label="Auto-Trade abgeschlossen!", state="complete")
-                    # Protokoll persistieren – überlebt so den Rerun
-                    st.session_state.auto_trade_result = {"log": at_lines}
-                    st.rerun()
+            if ENABLE_LLM_PREDICTIONS:
+                if st.button(
+                    "🚀 Auto-Trade starten",
+                    use_container_width=True,
+                    type="primary",
+                    key="btn_auto_trade",
+                ):
+                    if not cached_check_llm(current_provider()):
+                        st.toast("LLM offline.", icon="🚨")
+                        st.error("LLM offline – Provider im Tab ⚙️ prüfen.")
+                    else:
+                        st.markdown(ticker_html(), unsafe_allow_html=True)
+                        at_lines: list[str] = []
+                        with st.status(
+                            f"Auto-Trade: {at_cycles} Zyklen",
+                            expanded=True,
+                        ) as at_status:
+                            # Zyklus für Zyklus in der UI treiben → Live-Feedback
+                            # statt eines minutenlangen blockierenden Gesamtaufrufs
+                            for _ci in range(at_cycles):
+                                at_status.update(
+                                    label=f"Auto-Trade: Zyklus {_ci + 1}/{at_cycles} läuft…"
+                                )
+                                _cycle_log = pt.auto_trade(
+                                    st.session_state.ticker,
+                                    st.session_state.model,
+                                    cycles=1,
+                                    method=at_method,
+                                    invest_pct=at_invest,
+                                    provider=current_provider(),
+                                )
+                                for entry in _cycle_log:
+                                    entry["cycle"] = _ci + 1
+                                    line = _at_log_line(entry)
+                                    st.write(line)
+                                    at_lines.append(line)
+                            at_status.update(label="Auto-Trade abgeschlossen!", state="complete")
+                        # Protokoll persistieren – überlebt so den Rerun
+                        st.session_state.auto_trade_result = {"log": at_lines}
+                        st.rerun()
+
+            else:
+                st.caption(
+                    "LLM-Vorhersagen sind ausgeschaltet – gehandelt wird über Strategien "
+                    "(unten bzw. Portfolio-Labor/Autopilot). Einschalten: "
+                    "ENABLE_LLM_PREDICTIONS=true in .env."
+                )
 
             # Persistiertes Protokoll rendern (auch nach Rerun sichtbar)
             _at_res = st.session_state.auto_trade_result

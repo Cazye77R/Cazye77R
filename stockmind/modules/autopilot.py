@@ -122,6 +122,8 @@ def run_once(
     log: Callable[[str], None] = logger.info,
     min_trade_eur: float = 50.0,
     tolerance: float = 0.25,
+    explain: bool = False,
+    provider: str | None = None,
 ) -> list[dict]:
     """
     Ein Durchlauf über die Watchlist: Signale bestimmen, dann auf gleiche Gewichte umschichten.
@@ -134,6 +136,9 @@ def run_once(
        ``tolerance`` × Zielwert bzw. unter ``min_trade_eur`` werden nicht gehandelt
        (spart Gebühren). Positionen von Tickern außerhalb der Watchlist werden verkauft.
     Fehler eines Tickers stoppen die anderen nicht.
+
+    Mit ``explain=True`` fasst das LLM (bzw. ohne LLM eine Regel) den Lauf in Worten
+    zusammen; die Zusammenfassung landet im Log und im Zustand (``_last_summary``).
     """
     trader = trader or PaperTrader(name="autopilot")
     now = now or datetime.now()
@@ -283,7 +288,21 @@ def run_once(
         )
     st3.auto_log = st3.auto_log[-200:]
     trader.save(st3)
-    return list(results.values())
+
+    out = list(results.values())
+    if explain:
+        from modules.narrator import explain_autopilot_run
+
+        summary_txt = explain_autopilot_run(out, provider=provider)
+        state = load_state(state_file)
+        state["_last_summary"] = {
+            "time": now.isoformat(timespec="seconds"),
+            "source": summary_txt["source"],
+            "text": summary_txt["text"],
+        }
+        save_state(state, state_file)
+        log(f"Zusammenfassung ({summary_txt['source']}): {summary_txt['text']}")
+    return out
 
 
 def run_forever(

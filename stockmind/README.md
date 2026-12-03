@@ -91,8 +91,10 @@ Der gemeinsame Maßstab für alles, was Signale erzeugt:
   `pip install torch`) mit: Sie werden je Fenster neu trainiert und unter denselben
   Kosten gegen Buy & Hold verglichen (t-Wert).
 - Der Backtesting-Tab zeigt zusätzlich denselben „Labor-Maßstab“.
-- Die LLM-Trainingszyklen sehen nur anonymisierte Kurse (kein Ticker, kein Datum, auf 100
-  normiert), damit das Modell sich nicht an historische Verläufe „erinnern“ kann.
+- Das LLM (Ollama lokal) sagt standardmäßig nichts vorher: Es erklärt die Entscheidungen des
+  Autopiloten und fasst News zur Watchlist zusammen (Tab Portfolio-Labor). Die alten
+  LLM-Vorhersage-Funktionen lassen sich mit `ENABLE_LLM_PREDICTIONS=true` in `.env` einblenden;
+  ihre Prompts sind anonymisiert (kein Ticker, kein Datum, Kurse auf 100 normiert).
 
 ### 🗂️ Portfolio-Labor
 

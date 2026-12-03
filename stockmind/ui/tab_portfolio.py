@@ -54,7 +54,7 @@ def _equity_fig(res: PortfolioLabResult) -> go.Figure:
     return fig
 
 
-def render() -> None:
+def _render_lab() -> None:
     section("🗂️ Portfolio-Labor – Aktien und Krypto gemeinsam")
     st.caption(
         "Für jeden Wert wählt die KI per Walk-Forward die beste Strategie. Das Portfolio "
@@ -143,3 +143,82 @@ def render() -> None:
         f"Grenze je Wert {m['max_weight_pct']:.0f}% · Kosten je Markt (Krypto 0,1 %, Aktien "
         "Spread + 1 €) · Wechselkursschwankungen sind nicht enthalten · keine Anlageberatung."
     )
+
+
+def _render_autopilot() -> None:
+    from modules.autopilot import load_state, run_once
+    from modules.narrator import summarize_news
+    from modules.paper_trader import PaperTrader
+
+    from ui.state import current_provider
+
+    section("🤖 Autopilot-Portfolio")
+    st.caption(
+        "Das Portfolio „autopilot“ wird vom Autopiloten gehandelt (Startskript oder Server). "
+        "Hier kannst du es ansehen und einen Durchlauf von Hand starten. Die Erklärung "
+        "schreibt das LLM (Ollama) – ohne LLM gibt es eine kurze Regel-Zusammenfassung."
+    )
+    pt = PaperTrader(name="autopilot")
+    state = pt.load()
+    summary = pt.get_portfolio_summary()
+    a1, a2, a3 = st.columns(3)
+    a1.metric("Wert", f"{summary['total_value']:,.0f} €", f"{summary['total_return_pct']:+.1f}%")
+    a2.metric("Cash", f"{summary['cash']:,.0f} €")
+    a3.metric("Positionen", summary["num_open_positions"])
+    if summary["positions"]:
+        st.dataframe(
+            pd.DataFrame(summary["positions"])[
+                ["symbol", "quantity", "avg_price", "current_price", "value", "unrealized_pnl"]
+            ].rename(
+                columns={
+                    "symbol": "Wert",
+                    "quantity": "Menge",
+                    "avg_price": "Einstand €",
+                    "current_price": "Kurs €",
+                    "value": "Wert €",
+                    "unrealized_pnl": "Unreal. G/V €",
+                }
+            ),
+            width="stretch",
+            hide_index=True,
+        )
+    st.caption("Kurse der Positionen: Stand des letzten Autopilot-Laufs.")
+
+    last = load_state().get("_last_summary")
+    if last:
+        st.markdown(f"**Letzter Lauf ({last['time'].replace('T', ' ')}):** {last['text']}")
+        if last.get("source") == "regel":
+            st.caption("Regel-Zusammenfassung – kein LLM erreichbar.")
+
+    c1, c2 = st.columns(2)
+    if c1.button("▶ Autopilot-Durchlauf jetzt", key="btn_ap_run"):
+        with st.spinner("Autopilot läuft (Daten laden, Strategien prüfen, umschichten)…"):
+            out = run_once(load_watchlist(), pt, explain=True, provider=current_provider())
+        st.session_state["ap_last_run"] = out
+        st.rerun()
+    if c2.button("📰 News zur Watchlist", key="btn_ap_news"):
+        with st.spinner("Schlagzeilen laden und zusammenfassen…"):
+            st.session_state["ap_news"] = summarize_news(
+                load_watchlist(), provider=current_provider()
+            )
+    news = st.session_state.get("ap_news")
+    if news:
+        with st.expander("📰 News-Zusammenfassung", expanded=True):
+            st.markdown(news["text"])
+            if news["source"] == "regel":
+                st.caption("Ohne LLM: Schlagzeilen ungekürzt.")
+    if state.auto_log:
+        with st.expander("📋 Autopilot-Protokoll (letzte Einträge)"):
+            st.dataframe(
+                pd.DataFrame(state.auto_log[-30:][::-1])[
+                    ["timestamp", "symbol", "decision", "reasoning", "portfolio_value"]
+                ],
+                width="stretch",
+                hide_index=True,
+            )
+
+
+def render() -> None:
+    _render_lab()
+    st.divider()
+    _render_autopilot()

@@ -299,3 +299,30 @@ def test_portfolio_tab_renders_end_to_end(tmp_path, monkeypatch):
     assert not at.exception
     assert any("Je Wert" in m.value for m in at.markdown)
     assert len(at.dataframe) >= 1
+
+
+@pytest.mark.parametrize("llm_on", [False, True])
+def test_analysis_tab_respects_llm_prediction_flag(llm_on, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    df = _random_walk(300)
+
+    def app():
+        import streamlit as st
+        import ui.tab_analyse as ta
+        from ui.state import init_session
+
+        init_session()
+        st.session_state.df = st.session_state["df_in"]
+        st.session_state.ticker = "TEST"
+        ta.ENABLE_LLM_PREDICTIONS = st.session_state["llm_on"]
+        ta.render()
+
+    at = AppTest.from_function(app, default_timeout=120)
+    at.session_state["df_in"] = df
+    at.session_state["llm_on"] = llm_on
+    at.run()
+    assert not at.exception
+    labels = [t.label for t in at.tabs]
+    assert ("🤖 LLM-Zyklus" in labels) is llm_on
+    assert "🧪 Strategie-Labor" in labels
