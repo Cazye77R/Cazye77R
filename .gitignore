@@ -43,3 +43,7 @@ Thumbs.db
 # Coverage
 .coverage
 htmlcov/
+stockmind/data/watchlist.txt
+stockmind/data/autopilot_state.json
+stockmind/data/AUTOPILOT_STOP
+stockmind/data/*.tmp

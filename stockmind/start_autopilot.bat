@@ -28,7 +28,7 @@ if errorlevel 1 (
     copy /y requirements.txt .venv\installed-requirements.txt >nul
 )
 
-set /p TICKERS=Ticker (mit Leerzeichen, z.B. AAPL MSFT BMW.DE): 
-python autopilot.py %TICKERS%
+echo Autopilot mit der gespeicherten Watchlist (data\watchlist.txt). Eigene Ticker: start_autopilot.bat AAPL BTC-USD
+python autopilot.py %*
 
 pause

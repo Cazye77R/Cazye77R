@@ -18,10 +18,5 @@ if ! cmp -s requirements.txt .venv/installed-requirements.txt; then
     cp requirements.txt .venv/installed-requirements.txt
 fi
 
-if [ "$#" -eq 0 ]; then
-    read -r -p "Ticker (mit Leerzeichen, z.B. AAPL MSFT BMW.DE): " TICKERS
-    # shellcheck disable=SC2086
-    python autopilot.py $TICKERS
-else
-    python autopilot.py "$@"
-fi
+# Ohne Argumente: gespeicherte Watchlist (data/watchlist.txt)
+python autopilot.py "$@"

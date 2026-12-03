@@ -1,0 +1,38 @@
+# StockMind auf einem Server:  docker compose up -d --build   (im Ordner stockmind/)
+#   Dashboard:  http://<server>:8501
+#   Autopilot:  läuft dauerhaft, prüft alle 6 Stunden die Watchlist
+# Daten bleiben in ./data erhalten (Watchlist, Portfolios, Cache).
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: stockmind/Dockerfile
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/stockmind/data
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Ollama auf dem Host-Rechner erreichbar machen (für Erklärungen & News)
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  autopilot:
+    build:
+      context: ..
+      dockerfile: stockmind/Dockerfile
+    command: ["python", "autopilot.py", "--interval", "360"]
+    volumes:
+      - ./data:/app/stockmind/data
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

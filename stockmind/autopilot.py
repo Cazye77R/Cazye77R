@@ -1,9 +1,13 @@
-"""Autopilot-Start: handelt die automatisch gewählte Strategie dauerhaft im Paper-Trading.
+"""Autopilot: handelt die Watchlist dauerhaft im Paper-Trading (Portfolio 'autopilot').
+
+Je Wert wählt die KI die beste Strategie (Walk-Forward); das Kapital wird gleich auf
+alle Werte mit Signal "investiert" verteilt (höchstens die Grenze je Wert, Rest Cash).
 
 Beispiele:
-    python autopilot.py AAPL MSFT BMW.DE            # läuft bis Strg+C
-    python autopilot.py AAPL --once                 # ein Durchlauf, z. B. per Cron
-    python autopilot.py AAPL --interval 30 --reselect-days 14
+    python autopilot.py                          # Watchlist aus data/watchlist.txt, läuft bis Strg+C
+    python autopilot.py --once                   # ein Durchlauf (z. B. täglich per Cron/Aufgabenplanung)
+    python autopilot.py AAPL SAP.DE BTC-USD      # eigene Ticker statt Watchlist
+    python autopilot.py --interval 360           # alle 6 Stunden prüfen
 
 Beenden: Strg+C oder Datei data/AUTOPILOT_STOP anlegen.
 """
@@ -13,17 +17,30 @@ from __future__ import annotations
 import argparse
 import sys
 
+from config import MAX_SYMBOL_EXPOSURE_PCT
 from modules.autopilot import run_forever, run_once, stop_path
 from modules.paper_trader import PaperTrader
+from modules.watchlist import load_watchlist, parse_tickers
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("tickers", nargs="+", help="Ticker, z. B. AAPL BMW.DE BTC-USD")
+    ap.add_argument(
+        "tickers",
+        nargs="*",
+        help="Ticker, z. B. AAPL BTC-USD (ohne Angabe: gespeicherte Watchlist)",
+    )
     ap.add_argument("--once", action="store_true", help="Nur ein Durchlauf, dann beenden")
-    ap.add_argument("--interval", type=float, default=60.0, help="Minuten zwischen Läufen")
+    ap.add_argument(
+        "--interval", type=float, default=360.0, help="Minuten zwischen Läufen (Standard 6 h)"
+    )
     ap.add_argument("--reselect-days", type=int, default=7, help="Strategie alle N Tage neu wählen")
-    ap.add_argument("--invest-pct", type=float, default=0.2, help="Cash-Anteil je Kauf (0.05–0.5)")
+    ap.add_argument(
+        "--max-weight",
+        type=float,
+        default=MAX_SYMBOL_EXPOSURE_PCT - 1,
+        help="Höchstanteil je Wert in Prozent",
+    )
     ap.add_argument(
         "--budget", type=float, default=None, help="Startkapital des Autopilot-Portfolios"
     )
@@ -33,27 +50,28 @@ def main(argv: list[str] | None = None) -> int:
         help="Auch bei Urteil 'schlechter' / 'zu wenig Daten' handeln",
     )
     args = ap.parse_args(argv)
-    if not 0.05 <= args.invest_pct <= 0.5:
-        ap.error("--invest-pct muss zwischen 0.05 und 0.5 liegen")
     if args.interval <= 0 or args.reselect_days < 1:
         ap.error("--interval muss > 0 und --reselect-days >= 1 sein")
+    if not 1 <= args.max_weight <= MAX_SYMBOL_EXPOSURE_PCT:
+        ap.error(f"--max-weight muss zwischen 1 und {MAX_SYMBOL_EXPOSURE_PCT:.0f} liegen")
+    tickers = parse_tickers(" ".join(args.tickers)) if args.tickers else load_watchlist()
 
     stop_path().unlink(missing_ok=True)
     trader = PaperTrader(name="autopilot", **({"start_budget": args.budget} if args.budget else {}))
-    print(f"Autopilot für {', '.join(args.tickers)} – Paper-Trading, Portfolio 'autopilot'.")
+    print(f"Autopilot für {', '.join(tickers)} – Paper-Trading, Portfolio 'autopilot'.")
     print(f"Beenden: Strg+C oder Datei {stop_path()} anlegen.")
     common = dict(
         trader=trader,
         reselect_days=args.reselect_days,
-        invest_pct=args.invest_pct,
+        max_weight=args.max_weight / 100,
         force_trade=args.force,
         log=print,
     )
     try:
         if args.once:
-            run_once(args.tickers, **common)
+            run_once(tickers, **common)
         else:
-            run_forever(args.tickers, interval_min=args.interval, **common)
+            run_forever(tickers, interval_min=args.interval, **common)
     except KeyboardInterrupt:
         print("\nAutopilot beendet.")
     return 0

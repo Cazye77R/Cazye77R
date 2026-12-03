@@ -1,111 +1,135 @@
-"""Tests für den Autopilot (ohne Netzwerk)."""
+"""Tests für den Portfolio-Autopiloten (ohne Netzwerk)."""
 
 from __future__ import annotations
 
-import sys
 from datetime import datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 
-
-from modules import autopilot  # noqa: E402
-
-
-class FakeTrader:
-    def __init__(self):
-        self.calls = []
-
-    def strategy_trade(self, ticker, key, params, invest_pct=0.2, label=""):
-        self.calls.append((ticker, key, params))
-        return {"decision": "BUY"}
+from modules import autopilot
+from modules.paper_trader import PaperTrader
 
 
-def _fake_select(verdict):
-    def select(df):
-        return SimpleNamespace(
-            current={"key": "trend_filter", "params": {"window": 50}, "strategy": "Trend"},
-            verdict=verdict,
-            metrics={"excess_tstat": 2.5},
-        )
+def _trend(direction: float, n: int = 300, start: float = 100.0) -> pd.DataFrame:
+    idx = pd.bdate_range("2023-01-02", periods=n)
+    c = pd.Series(start * np.exp(np.cumsum(np.full(n, direction))), index=idx)
+    return pd.DataFrame({"Open": c, "High": c * 1.01, "Low": c * 0.99, "Close": c, "Volume": 1e6})
 
-    return select
+
+UP, DOWN = _trend(0.003), _trend(-0.003)
 
 
 @pytest.fixture
-def patched(monkeypatch):
-    df = pd.DataFrame({"Close": [1.0, 2.0]})
-    monkeypatch.setattr(autopilot, "fetch_ohlcv", lambda *a, **k: df)
-    selected = {"n": 0}
+def env(tmp_path, monkeypatch):
+    frames = {"AAA": UP, "BBB": UP}
+    verdicts = {"AAA": "besser", "BBB": "unklar"}
+    calls = {"select": 0}
 
-    def counting(verdict):
-        def sel(d):
-            selected["n"] += 1
-            return _fake_select(verdict)(d)
+    def fetch(sym, period="2y", interval="1d"):
+        if sym == "BAD":
+            raise RuntimeError("kaputt")
+        return frames[sym]
 
-        return sel
+    def select(df, symbol=None, **k):
+        calls["select"] += 1
+        return SimpleNamespace(
+            current={"key": "trend_filter", "params": {"window": 50}, "strategy": "Trend"},
+            verdict=verdicts[symbol],
+            metrics={"excess_tstat": 2.5},
+        )
 
-    monkeypatch.setattr(autopilot, "select_strategy", counting("besser"))
-    return selected, counting, monkeypatch
+    monkeypatch.setattr(autopilot, "fetch_ohlcv", fetch)
+    monkeypatch.setattr(autopilot, "select_strategy", select)
+    pt = PaperTrader(name="ap", base_dir=str(tmp_path))
+    pt.reset(10_000)
+    run = lambda tickers, **k: autopilot.run_once(  # noqa: E731
+        tickers, pt, state_file=tmp_path / "s.json", log=lambda m: None, **k
+    )
+    return SimpleNamespace(frames=frames, verdicts=verdicts, calls=calls, pt=pt, run=run)
 
 
-def test_run_once_selects_then_trades_and_caches_selection(tmp_path, patched):
-    selected, _, _ = patched
-    sf, tr = tmp_path / "s.json", FakeTrader()
-    autopilot.run_once(["AAA"], tr, state_file=sf, log=lambda m: None)
-    autopilot.run_once(["AAA"], tr, state_file=sf, log=lambda m: None)
-    assert selected["n"] == 1  # zweiter Lauf nutzt die gespeicherte Auswahl
-    assert len(tr.calls) == 2
-    assert autopilot.load_state(sf)["AAA"]["key"] == "trend_filter"
+def _decisions(out):
+    return {r["ticker"]: r["decision"] for r in out}
 
 
-def test_reselects_after_reselect_days(tmp_path, patched):
-    selected, _, _ = patched
-    sf, tr = tmp_path / "s.json", FakeTrader()
-    t0 = datetime(2026, 1, 1)
-    autopilot.run_once(["AAA"], tr, state_file=sf, now=t0, log=lambda m: None)
-    autopilot.run_once(["AAA"], tr, state_file=sf, now=t0 + timedelta(days=3), log=lambda m: None)
-    assert selected["n"] == 1
-    autopilot.run_once(["AAA"], tr, state_file=sf, now=t0 + timedelta(days=8), log=lambda m: None)
-    assert selected["n"] == 2
+def test_buys_equal_weights_capped_and_is_idempotent(env):
+    out = env.run(["AAA", "BBB"])
+    assert _decisions(out) == {"AAA": "BUY", "BBB": "BUY"}
+    summary = env.pt.get_portfolio_summary({"AAA": UP["Close"].iloc[-1], "BBB": UP["Close"].iloc[-1]})
+    for p in summary["positions"]:
+        assert 0.30 <= p["value"] / summary["total_value"] <= 0.345  # 2 aktiv -> je max. 34 %
+    assert all(p["symbol"] in ("AAA", "BBB") for p in summary["positions"])
+    # zweiter Lauf: nichts mehr zu tun
+    assert set(_decisions(env.run(["AAA", "BBB"])).values()) == {"HOLD"}
+
+
+def test_sells_when_signal_turns_and_when_removed_from_watchlist(env):
+    env.run(["AAA", "BBB"])
+    env.frames["AAA"] = DOWN
+    assert _decisions(env.run(["AAA", "BBB"]))["AAA"] in {"SELL", "STOP_LOSS"}
+    assert "AAA" not in env.pt.load().positions
+    out = env.run(["AAA"])  # BBB aus der Watchlist entfernt
+    assert _decisions(out)["BBB"] == "SELL"
+    assert env.pt.load().positions == {}
 
 
 @pytest.mark.parametrize("verdict", ["schlechter", "zu_wenig_daten"])
-def test_does_not_trade_on_bad_verdict_unless_forced(tmp_path, patched, verdict):
-    _, counting, mp = patched
-    mp.setattr(autopilot, "select_strategy", counting(verdict))
-    tr = FakeTrader()
-    out = autopilot.run_once(["AAA"], tr, state_file=tmp_path / "s.json", log=lambda m: None)
-    assert out[0]["decision"] == "SKIP" and tr.calls == []
-    out = autopilot.run_once(
-        ["AAA"], tr, state_file=tmp_path / "s.json", force_trade=True, log=lambda m: None
-    )
-    assert out[0]["decision"] == "BUY"
+def test_bad_verdict_is_not_traded_unless_forced(env, verdict):
+    env.verdicts["AAA"] = verdict
+    out = env.run(["AAA"])
+    assert _decisions(out)["AAA"] == "HOLD" and "nicht gehandelt" in out[0]["reason"]
+    assert _decisions(env.run(["AAA"], force_trade=True))["AAA"] == "BUY"
 
 
-def test_one_failing_ticker_does_not_stop_the_others(tmp_path, patched):
-    _, _, mp = patched
-
-    def fetch(sym, **k):
-        if sym == "BAD":
-            raise RuntimeError("kaputt")
-        return pd.DataFrame({"Close": [1.0, 2.0]})
-
-    mp.setattr(autopilot, "fetch_ohlcv", fetch)
-    tr = FakeTrader()
-    out = autopilot.run_once(["BAD", "OK"], tr, state_file=tmp_path / "s.json", log=lambda m: None)
-    assert [o["decision"] for o in out] == ["ERROR", "BUY"]
+def test_one_failing_ticker_does_not_stop_the_others(env):
+    out = env.run(["BAD", "AAA"])
+    assert _decisions(out) == {"BAD": "ERROR", "AAA": "BUY"}
 
 
-def test_run_forever_respects_max_runs_and_stop_file(tmp_path, patched, monkeypatch):
+def test_selection_is_cached_and_refreshed(env, tmp_path):
+    t0 = datetime(2026, 1, 1)
+    env.run(["AAA"], now=t0)
+    env.run(["AAA"], now=t0 + timedelta(days=3))
+    assert env.calls["select"] == 1
+    env.run(["AAA"], now=t0 + timedelta(days=8))
+    assert env.calls["select"] == 2
+
+
+def test_no_rebuy_after_stop_until_signal_resets(env):
+    env.run(["AAA"])
+    st = env.pt.load()
+    st.positions["AAA"]["stop_loss"] = UP["Close"].iloc[-1] * 2  # Stop sofort auslösen
+    env.pt.save(st)
+    assert _decisions(env.run(["AAA"]))["AAA"] == "STOP_LOSS"
+    assert _decisions(env.run(["AAA"]))["AAA"] == "HOLD"  # Signal weiter "investiert": kein Wiedereinstieg
+    env.frames["AAA"] = DOWN
+    env.run(["AAA"])  # Signal auf Cash hebt die Sperre auf
+    env.frames["AAA"] = UP
+    assert _decisions(env.run(["AAA"]))["AAA"] == "BUY"
+
+
+def test_run_forever_respects_max_runs_and_stop_file(tmp_path, monkeypatch):
     monkeypatch.setattr(autopilot, "stop_path", lambda: tmp_path / "STOP")
-    monkeypatch.setattr(autopilot, "state_path", lambda: tmp_path / "s.json")
-    tr = FakeTrader()
+    runs = []
+    monkeypatch.setattr(autopilot, "run_once", lambda tickers, **k: runs.append(tickers))
     sleeps = []
-    n = autopilot.run_forever(["AAA"], interval_min=1, sleep=sleeps.append, max_runs=3, trader=tr)
-    assert n == 3 and len(tr.calls) == 3 and sleeps  # zwischen den Läufen wurde gewartet
-
+    assert autopilot.run_forever(["AAA"], interval_min=1, sleep=sleeps.append, max_runs=3) == 3
+    assert len(runs) == 3 and sleeps
     (tmp_path / "STOP").write_text("")
-    assert autopilot.run_forever(["AAA"], sleep=sleeps.append, trader=tr) == 0
+    assert autopilot.run_forever(["AAA"], sleep=sleeps.append) == 0
+
+
+def test_cli_uses_watchlist_when_no_tickers(monkeypatch, tmp_path):
+    import autopilot as cli
+
+    monkeypatch.setattr(cli, "stop_path", lambda: tmp_path / "STOP")
+    monkeypatch.setattr(cli, "load_watchlist", lambda: ["ETH-USD", "SAP.DE"])
+    monkeypatch.setattr(cli, "PaperTrader", lambda **k: object())
+    seen = []
+    monkeypatch.setattr(cli, "run_once", lambda tickers, **k: seen.append((tickers, k["max_weight"])))
+    cli.main(["--once"])
+    cli.main(["btc-usd", "--once", "--max-weight", "20"])
+    assert seen == [(["ETH-USD", "SAP.DE"], 0.34), (["BTC-USD"], 0.20)]

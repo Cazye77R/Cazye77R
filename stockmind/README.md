@@ -198,23 +198,43 @@ MIT – do whatever you want, but don't blame us for YOLO trades.
 
 ## Autopilot (Paper-Trading im Dauerbetrieb)
 
-Ohne Browser und ohne LLM: wählt pro Ticker automatisch die beste Strategie
-(Walk-Forward, siehe Strategie-Labor), wählt sie alle 7 Tage neu und handelt
-das Signal in einem eigenen Paper-Portfolio `autopilot`.
+Ohne Browser: handelt die gespeicherte Watchlist (`data/watchlist.txt`, im Portfolio-Labor
+bearbeitbar) in einem eigenen Paper-Portfolio `autopilot`.
+
+- Je Wert wählt die KI per Walk-Forward die beste Strategie und wählt alle 7 Tage neu.
+- Das Kapital wird **gleich verteilt** auf alle Werte mit Signal „investiert“ (höchstens
+  34 % je Wert, Rest Cash); bei jedem Lauf wird auf diese Zielgewichte umgeschichtet.
+  Kleine Abweichungen (unter 25 % des Zielwerts bzw. 50 €) bleiben liegen, um Gebühren zu sparen.
+- Stop-Loss/Take-Profit je Position; nach einem Stop wird erst wieder gekauft, wenn das
+  Signal zwischendurch auf Cash ging.
+- Gehandelt wird nur bei Urteil „besser“ oder „unklar“ (sonst mit `--force`).
+- Kosten und Währung wie im Paper-Konto (Krypto 0,1 %, Aktien 1 € + Spread, Konto in EUR).
+
+### Auf dem Laptop
 
 ```bash
-# Doppelklick bzw. Start mit Rückfrage nach den Tickern:
-start_autopilot.bat        # Windows
-./start_autopilot.sh       # Linux/macOS
-
-# oder direkt:
-python autopilot.py AAPL MSFT BMW.DE            # läuft bis Strg+C
-python autopilot.py AAPL --once                 # ein Durchlauf (z. B. per Cron/Aufgabenplanung)
-python autopilot.py AAPL --interval 30 --reselect-days 14 --invest-pct 0.1
+start_autopilot.bat               # Windows (Doppelklick) – nutzt die Watchlist
+./start_autopilot.sh              # Linux/macOS
+python autopilot.py --once        # ein Durchlauf, z. B. täglich per Aufgabenplanung
+python autopilot.py AAPL BTC-USD  # eigene Ticker statt Watchlist
 ```
 
-- Gehandelt wird nur bei Urteil „besser“ oder „unklar“; bei „schlechter“ / „zu wenig
-  Daten“ nur mit `--force`.
-- Beenden: Strg+C oder leere Datei `data/AUTOPILOT_STOP` anlegen.
-- Zustand: `data/autopilot_state.json` (gewählte Strategien); Portfolio unter `data/portfolio/`.
+Standard: Prüfung alle 6 Stunden (`--interval` in Minuten). Beenden mit Strg+C oder einer
+leeren Datei `data/AUTOPILOT_STOP`.
+
+### Auf einem Server (Docker)
+
+```bash
+cd stockmind
+docker compose up -d --build      # Dashboard auf Port 8501 + Autopilot im Hintergrund
+docker compose logs -f autopilot  # Protokoll ansehen
+docker compose down               # stoppen
+```
+
+- `./data` wird in beide Container eingebunden: Watchlist, Portfolios und Cache bleiben
+  erhalten. Die Watchlist kannst du im Dashboard pflegen; der Autopilot liest sie bei jedem Start.
+- Ollama läuft auf dem Server selbst (nicht im Container) und wird über
+  `host.docker.internal:11434` erreicht; abweichend per `OLLAMA_HOST` in `.env`.
+- Port 8501 nicht ungeschützt ins Internet stellen (kein Login) – z. B. nur im Heimnetz,
+  per VPN oder hinter einem Reverse-Proxy mit Passwort.
 - Nur Simulation – keine echten Orders.
