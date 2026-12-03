@@ -21,6 +21,7 @@ from config import (
 
 from modules.lambo import lambo_value
 from modules.logger import logger
+from modules.markets import currency, fx_to_eur, to_eur, trade_costs
 
 logger.debug(f"Module loaded: {__name__}")
 
@@ -100,8 +101,9 @@ class PaperTrader:
 
     Konfigurierbare Parameter:
         start_budget : Startkapital in EUR  (Default: 10 000 €)
-        order_cost   : Gebühr je Order      (Default: 5 €)
-        spread_pct   : Spread in Prozent    (Default: 0,1 %)
+        order_cost   : Gebühr je Aktien-Order (Default: 1 €; Krypto: CRYPTO_FEE_PCT)
+        spread_pct   : Aktien-Spread in Prozent (Default: 0,05 %)
+        Kurse werden in Handelswährung übergeben und intern in EUR umgerechnet.
 
     Alle Werte lassen sich über den Konstruktor überschreiben (UI-Override).
     """
@@ -160,8 +162,10 @@ class PaperTrader:
             name=data.get("name", self.name),
             start_budget=data.get("start_budget", self.start_budget),
             cash=data.get("cash", self.start_budget),
-            order_cost=data.get("order_cost", self.order_cost),
-            spread_pct=data.get("spread_pct", self.spread_pct),
+            # Kosten kommen aus den aktuellen Einstellungen, nicht aus der Datei –
+            # sonst wirkt eine Änderung in der Sidebar nie auf bestehende Portfolios
+            order_cost=self.order_cost,
+            spread_pct=self.spread_pct,
             positions=data.get("positions", {}),
             trades=data.get("trades", []),
             equity_ts=data.get("equity_ts", []),
@@ -229,11 +233,19 @@ class PaperTrader:
         state = self.load()
         ts = timestamp or _now()
 
-        spread = price * state.spread_pct / 100
+        # Kurse kommen in der Handelswährung (USD, EUR, …); das Konto rechnet in EUR
+        ccy = currency(symbol)
+        native_price = price
+        price = price * fx_to_eur(ccy)
+        # Kosten je Markt: Aktien feste Gebühr + Spread, Krypto prozentuale Gebühr
+        fixed_fee, spread_pct, fee_pct = trade_costs(symbol, state.order_cost, state.spread_pct)
+
+        spread = price * spread_pct / 100
         if direction == "BUY":
             exec_price = price + spread
             gross = quantity * exec_price
-            total_cost = gross + state.order_cost
+            fee = fixed_fee + gross * fee_pct / 100
+            total_cost = gross + fee
             if total_cost > state.cash:
                 return {
                     "ok": False,
@@ -301,7 +313,8 @@ class PaperTrader:
             sell_qty = min(quantity, pos["quantity"])
             exec_price = price - spread
             gross = sell_qty * exec_price
-            total_cost = gross - state.order_cost  # Erlös nach Gebühr
+            fee = fixed_fee + gross * fee_pct / 100
+            total_cost = gross - fee  # Erlös nach Gebühr
             cost_basis = sell_qty * pos["avg_price"]
             pnl = total_cost - cost_basis
             pnl_pct = pnl / cost_basis * 100 if cost_basis > 0 else 0.0
@@ -326,8 +339,10 @@ class PaperTrader:
             "direction": direction,
             "quantity": round(quantity, 8),
             "price": round(price, 4),
+            "price_native": round(native_price, 6),
+            "currency": ccy,
             "exec_price": round(exec_price, 4),
-            "order_cost": round(state.order_cost, 2),
+            "order_cost": round(fee, 2),
             "total_cost": round(total_cost, 4),
             "timestamp": ts,
             "pnl": round(pnl, 4),
@@ -419,7 +434,12 @@ class PaperTrader:
         unrealized = 0.0
         positions_d = []
         for sym, pos in state.positions.items():
-            curr = prices.get(sym) or pos.get("last_price") or pos["avg_price"]
+            # Übergebene Kurse sind in Handelswährung; gespeicherte bereits in EUR
+            curr = (
+                to_eur(sym, prices[sym])
+                if prices.get(sym)
+                else pos.get("last_price") or pos["avg_price"]
+            )
             val = pos["quantity"] * curr
             unrlz = (curr - pos["avg_price"]) * pos["quantity"]
             pos_value += val
@@ -559,15 +579,17 @@ class PaperTrader:
         rm = RiskManager()
         # Stop-Loss/Take-Profit via ATR, Größe über Risk-Manager
         sl_price, tp_price = rm.compute_stops(df, current_price)
+        fx = fx_to_eur(currency(symbol))
         _pos_val = sum(
             p["quantity"] * (p.get("last_price") or p["avg_price"])
             for p in state.positions.values()
         )
         equity = state.cash + _pos_val
-        risk_qty = rm.position_size(equity, current_price, sl_price)
+        risk_qty = rm.position_size(equity, current_price * fx, sl_price * fx)
         # Budget-Cap: invest_pct des Cashs abzüglich Ordergebühr
         invest_eur = max(state.cash * invest_pct - self.order_cost, 0.0)
-        cash_qty = invest_eur / (current_price * (1 + state.spread_pct / 100))
+        _, spread_pct, fee_pct = trade_costs(symbol, state.order_cost, state.spread_pct)
+        cash_qty = invest_eur / (current_price * fx * (1 + (spread_pct + fee_pct) / 100))
         quantity = min(risk_qty, cash_qty) if risk_qty > 0 else 0.0
         if quantity <= 0:
             return "HOLD_RISK_LIMIT", {}

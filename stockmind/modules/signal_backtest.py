@@ -12,7 +12,6 @@ import numpy as np
 import pandas as pd
 from config import (
     DEFAULT_BUDGET_EUR,
-    ORDER_COST_EUR,
     SLIPPAGE_BASE_PCT,
     SLIPPAGE_DAILY_VOLUME_DEFAULT,
     SLIPPAGE_VOLUME_FACTOR,
@@ -20,6 +19,7 @@ from config import (
 )
 
 from modules.logger import logger
+from modules.markets import currency, fx_to_eur, periods_per_year, trade_costs
 
 logger.debug(f"Module loaded: {__name__}")
 
@@ -86,8 +86,8 @@ def backtest_signals(
     df: pd.DataFrame,
     signals: pd.Series,
     initial_cash: float = DEFAULT_BUDGET_EUR,
-    order_cost: float = ORDER_COST_EUR,
-    spread_pct: float = SPREAD_PERCENT,
+    order_cost: float | None = None,
+    spread_pct: float | None = None,
 ) -> BacktestResult:
     """
     Simuliert Handelssignale auf historischen Daten.
@@ -100,12 +100,23 @@ def backtest_signals(
         df:           OHLCV-DataFrame
         signals:      pd.Series mit "KAUFEN" | "HALTEN" | "VERKAUFEN" je Datum
         initial_cash: Startkapital (EUR)
-        order_cost:   Ordergebühr (EUR)
-        spread_pct:   Spread (%) – Fallback wenn kein Volumen vorhanden
+        order_cost:   Ordergebühr (EUR); None = nach Markt (Aktie 1 €, Krypto 0 €)
+        spread_pct:   Spread (%) – Fallback wenn kein Volumen vorhanden; None = nach
+                      Markt (Krypto: Börsengebühr in % statt fester Ordergebühr)
+
+    Kurse werden zum aktuellen Wechselkurs in EUR umgerechnet, damit Konto
+    (EUR) und Kurse (z. B. USD) dieselbe Einheit haben.
 
     Returns:
         BacktestResult mit Equity-Kurve und Kennzahlen
     """
+    fixed, mkt_spread, fee_pct = trade_costs(ticker)
+    if order_cost is None:
+        order_cost = fixed
+    if spread_pct is None:
+        spread_pct = mkt_spread + fee_pct
+    fx = fx_to_eur(currency(ticker))
+
     cash = initial_cash
     shares = 0.0
     avg_price = 0.0
@@ -120,7 +131,7 @@ def backtest_signals(
     else:
         vol_ma = None
 
-    aligned = df[["Close"]].copy()
+    aligned = df[["Close"]].copy() * fx
     # Look-Ahead-Fix: Signal aus Bar i wird erst am Close von Bar i+1
     # ausgeführt – sonst handelt die Strategie auf den Kurs, den sie zur
     # Signalberechnung schon kannte
@@ -215,7 +226,11 @@ def backtest_signals(
     max_dd = float(dd.min() * 100)
 
     rets = pd.Series(equity_curve).pct_change().dropna()
-    sharpe = float(rets.mean() / rets.std() * math.sqrt(252)) if rets.std() > 0 else 0.0
+    sharpe = (
+        float(rets.mean() / rets.std() * math.sqrt(periods_per_year(ticker)))
+        if rets.std() > 0
+        else 0.0
+    )
 
     return BacktestResult(
         ticker=ticker,

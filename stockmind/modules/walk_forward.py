@@ -24,6 +24,7 @@ def walk_forward_backtest(
     test_window: int = 63,
     step: int | None = None,
     cost_bps: float = 10.0,
+    periods_per_year: int = 252,
 ) -> dict:
     """
     Walk-Forward-Backtest mit rollierenden Fenstern.
@@ -46,6 +47,7 @@ def walk_forward_backtest(
                        Test-Fenster und die verkettete Equity zählt Tage doppelt.
         cost_bps:      Kosten je Positionswechsel in Basispunkten – gleiches
                        Kostenmodell wie das Strategie-Labor (strategies.simulate).
+        periods_per_year: 252 für Aktien, 365 für Krypto (markets.periods_per_year).
 
     Returns:
         dict mit:
@@ -104,7 +106,7 @@ def walk_forward_backtest(
         equity = (1 + strat_returns).cumprod()
         fold_total_return = float(equity.iloc[-1]) - 1.0
 
-        sharpe = _fold_sharpe(strat_returns)
+        sharpe = _fold_sharpe(strat_returns, periods_per_year)
         n_trades = int((signals.diff().abs() > 0).sum())
 
         fold_results.append(

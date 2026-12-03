@@ -9,6 +9,7 @@ ignore = ["E501"]
 testpaths = ["tests"]
 # stockmind/ ist die Import-Wurzel (modules, config, ui); "." für stock_model.
 pythonpath = ["stockmind", "."]
+markers = ["real_fx: Test ruft den echten Wechselkurs-Code auf (kein Patch)"]
 
 [tool.mypy]
 python_version = "3.11"

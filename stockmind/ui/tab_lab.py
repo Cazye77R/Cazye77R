@@ -5,6 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from modules.markets import lab_cost_bps
 from modules.model_candidates import MODEL_CANDIDATES
 from modules.strategies import STRATEGIES
 from modules.strategy_selector import VERDICT_TEXT, SelectionResult, select_strategy
@@ -60,6 +61,7 @@ def _run(
         test_window=test_window,
         cost_bps=cost_bps,
         model_candidates=model_candidates,
+        symbol=ticker,
     )
 
 
@@ -73,7 +75,14 @@ def render(ticker: str) -> None:
     c1, c2, c3 = st.columns(3)
     train_window = c1.select_slider("Auswahl-Fenster (Tage)", [252, 378, 504, 756], value=504)
     test_window = c2.select_slider("Test-Fenster (Tage)", [21, 42, 63, 126], value=63)
-    cost_bps = c3.slider("Kosten je Wechsel (Basispunkte)", 0, 50, 10)
+    cost_bps = c3.slider(
+        "Kosten je Wechsel (Basispunkte)",
+        0,
+        50,
+        int(round(lab_cost_bps(ticker))),
+        help="Voreinstellung nach Markt: Krypto 0,1 % Gebühr; Aktien Spread plus "
+        "1 € Ordergebühr umgelegt auf eine Position von 2.000 €.",
+    )
 
     m1, m2 = st.columns(2)
     use_ml = m1.checkbox(

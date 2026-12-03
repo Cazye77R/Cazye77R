@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from modules.markets import lab_cost_bps, periods_per_year
 from modules.model_candidates import MODEL_CANDIDATES, walk_forward_positions
 from modules.strategies import (
     STRATEGIES,
@@ -127,10 +128,10 @@ def _tstat(x: pd.Series) -> float:
     return float(x.mean() / (x.std() / math.sqrt(len(x))))
 
 
-def _oos_metrics(r: pd.Series) -> dict:
+def _oos_metrics(r: pd.Series, ppy: int = 252) -> dict:
     return {
         "total_return_pct": round(total_return_pct(r), 2),
-        "sharpe": round(annualized_sharpe(r), 3) if len(r) > 1 else float("nan"),
+        "sharpe": round(annualized_sharpe(r, ppy), 3) if len(r) > 1 else float("nan"),
         "max_drawdown_pct": round(max_drawdown_pct(r), 2),
         "days": int(len(r)),
     }
@@ -140,8 +141,9 @@ def select_strategy(
     df: pd.DataFrame,
     train_window: int = 504,
     test_window: int = 63,
-    cost_bps: float = 10.0,
+    cost_bps: float | None = None,
     model_candidates: tuple[str, ...] = (),
+    symbol: str | None = None,
 ) -> SelectionResult:
     """
     Führt die automatische Walk-Forward-Auswahl aus.
@@ -150,7 +152,9 @@ def select_strategy(
         df:           OHLCV-DataFrame (mind. train_window + MIN_OOS_DAYS Zeilen).
         train_window: Handelstage zum Auswählen der Strategie (Standard 2 Jahre).
         test_window:  Handelstage, die die gewählte Strategie ungesehen handelt.
-        cost_bps:     Kosten je Positionswechsel in Basispunkten.
+        cost_bps:     Kosten je Positionswechsel in Basispunkten; None = automatisch
+                      nach Markt (Aktie: Spread + umgelegte Ordergebühr, Krypto: Gebühr).
+        symbol:       Ticker für Markt-Regeln; None = ``df.attrs["symbol"]``.
         model_candidates: Schlüssel aus ``MODEL_CANDIDATES`` (z. B. "ml_gbm", "lstm").
                       Sie werden pro Fenster neu trainiert und erscheinen in der
                       Familien-Tabelle; an der Auto-Auswahl nehmen sie nicht teil,
@@ -164,6 +168,10 @@ def select_strategy(
             f"{MIN_OOS_DAYS} Tage Test). Längere Historie (z. B. 5y) laden."
         )
 
+    symbol = symbol or str(df.attrs.get("symbol", ""))
+    ppy = periods_per_year(symbol)
+    if cost_bps is None:
+        cost_bps = lab_cost_bps(symbol)
     positions, returns, meta = _candidate_returns(df, cost_bps)
     bh_col = returns.columns[[k == "buy_hold" for k, _ in meta].index(True)]
     families = sorted({k for k, _ in meta})
@@ -212,7 +220,7 @@ def select_strategy(
             r = pd.concat(pieces)
             family_oos[fam] = {
                 "label": STRATEGIES[fam].label,
-                **_oos_metrics(r),
+                **_oos_metrics(r, ppy),
                 "t_vs_bh": round(_tstat(r - bh.reindex(r.index)), 2),
             }
 
@@ -225,13 +233,13 @@ def select_strategy(
         r = simulate(df["Close"], pos, cost_bps).iloc[train_window:test_end]
         family_oos[key] = {
             "label": f"{cand.label} – je Fenster neu trainiert",
-            **_oos_metrics(r),
+            **_oos_metrics(r, ppy),
             "t_vs_bh": round(_tstat(r - bh.reindex(r.index)), 2),
         }
 
     excess = oos - bh
     t = _tstat(excess)
-    auto_m, bh_m = _oos_metrics(oos), _oos_metrics(bh)
+    auto_m, bh_m = _oos_metrics(oos, ppy), _oos_metrics(bh, ppy)
     metrics = {
         "auto": auto_m,
         "buy_hold": bh_m,
@@ -239,6 +247,7 @@ def select_strategy(
         "folds_beating_bh": sum(1 for f in folds if f.test_return_pct > f.bh_return_pct),
         "n_folds": len(folds),
         "cost_bps": cost_bps,
+        "periods_per_year": ppy,
     }
 
     if len(oos) < MIN_OOS_DAYS or len(folds) < 3:
@@ -282,7 +291,12 @@ VERDICT_TEXT = {
 }
 
 
-def compare_with_buy_hold(close: pd.Series, positions: pd.Series, cost_bps: float = 10.0) -> dict:
+def compare_with_buy_hold(
+    close: pd.Series,
+    positions: pd.Series,
+    cost_bps: float | None = None,
+    symbol: str = "",
+) -> dict:
     """
     Gemeinsamer Maßstab für JEDE Signalquelle (Backtesting-Tab, Labor, Modelle).
 
@@ -291,6 +305,9 @@ def compare_with_buy_hold(close: pd.Series, positions: pd.Series, cost_bps: floa
     Achtung: Ein Urteil ist nur out-of-sample aussagekräftig – wurde die
     Methode auf denselben Daten ausgesucht oder angepasst, ist es geschönt.
     """
+    ppy = periods_per_year(symbol)
+    if cost_bps is None:
+        cost_bps = lab_cost_bps(symbol)
     pos = positions.reindex(close.index).fillna(0.0)
     strat = simulate(close, pos, cost_bps)
     bh = simulate(close, pd.Series(1.0, index=close.index), cost_bps)
@@ -304,8 +321,8 @@ def compare_with_buy_hold(close: pd.Series, positions: pd.Series, cost_bps: floa
     else:
         verdict = "unklar"
     return {
-        "strategy": _oos_metrics(strat),
-        "buy_hold": _oos_metrics(bh),
+        "strategy": _oos_metrics(strat, ppy),
+        "buy_hold": _oos_metrics(bh, ppy),
         "excess_tstat": round(t, 2),
         "time_in_market_pct": round(float(pos.mean()) * 100, 1),
         "verdict": verdict,

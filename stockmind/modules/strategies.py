@@ -233,13 +233,14 @@ def simulate(close: pd.Series, position: pd.Series, cost_bps: float = 10.0) -> p
     return held * ret - turnover * cost_bps / 10_000
 
 
-def annualized_sharpe(returns: pd.Series) -> float:
+def annualized_sharpe(returns: pd.Series, periods_per_year: int = TRADING_DAYS) -> float:
+    """Sharpe-Ratio (risikofrei = 0), annualisiert: 252 Tage Aktien, 365 Krypto."""
     if len(returns) < 2:
         return float("nan")
     sd = float(returns.std())
     if sd < 1e-12:
         return float("nan")
-    return float(returns.mean() / sd * np.sqrt(TRADING_DAYS))
+    return float(returns.mean() / sd * np.sqrt(periods_per_year))
 
 
 def max_drawdown_pct(returns: pd.Series) -> float:

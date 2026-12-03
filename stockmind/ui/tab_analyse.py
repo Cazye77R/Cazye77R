@@ -775,6 +775,7 @@ def render() -> None:
                     lab_cmp = compare_with_buy_hold(
                         df_bt["Close"],
                         signals_to_positions(sig_s.reindex(df_bt.index).fillna("HALTEN")),
+                        symbol=st.session_state.ticker,
                     )
                     # Ergebnis persistieren – überlebt jede weitere Interaktion
                     st.session_state.backtest_result = {

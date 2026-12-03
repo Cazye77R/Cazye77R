@@ -117,14 +117,14 @@ def render_sidebar() -> None:
                 key="sb_budget",
             )
             st.session_state.pt_order_cost = st.number_input(
-                "Ordergebühr (€)",
+                "Ordergebühr Aktien (€)",
                 value=float(st.session_state.pt_order_cost),
                 step=0.5,
                 min_value=0.0,
                 key="sb_ordercost",
             )
             st.session_state.pt_spread = st.number_input(
-                "Spread (%)",
+                "Spread Aktien (%)",
                 value=float(st.session_state.pt_spread),
                 step=0.01,
                 min_value=0.0,

@@ -13,6 +13,7 @@ from modules.easter_eggs import (
     get_trade_count_egg,
 )
 from modules.lambo import lambo_display, lambo_progress
+from modules.markets import currency, to_eur, trade_costs
 from modules.paper_trader import PaperTrader
 from modules.risk_manager import _ticker_market
 
@@ -147,7 +148,9 @@ def render() -> None:
         if st.session_state.df is not None and st.session_state.ticker:
             ticker_pt = st.session_state.ticker
             df_pt = st.session_state.df
-            price_pt = float(df_pt["Close"].iloc[-1])
+            price_pt = float(df_pt["Close"].iloc[-1])  # Handelswährung des Werts
+            ccy_pt = currency(ticker_pt)
+            price_pt_eur = to_eur(ticker_pt, price_pt)  # Konto rechnet in EUR
             pt_state_now = pt.load()
 
             ma1, ma2, ma3, ma4 = st.columns(4)
@@ -156,10 +159,17 @@ def render() -> None:
             with ma2:
                 pt_frac = st.slider("Cash-Anteil", 0.05, 1.0, 0.2, 0.05, key="pt_frac")
             with ma3:
-                st.metric("Kurs", f"{price_pt:.2f} €")
+                if ccy_pt == "EUR":
+                    st.metric("Kurs", f"{price_pt:.2f} €")
+                else:
+                    st.metric(
+                        "Kurs",
+                        f"{price_pt_eur:.2f} €",
+                        help=f"{price_pt:.2f} {ccy_pt}, zum aktuellen Wechselkurs umgerechnet",
+                    )
             with ma4:
                 invest = pt_state_now.cash * pt_frac
-                qty_est = invest / price_pt if price_pt > 0 else 0
+                qty_est = invest / price_pt_eur if price_pt_eur > 0 else 0
                 st.metric("Menge (ca.)", f"{qty_est:.4f}")
 
             # Live-Vorschau des Risk-Manager-Limits für BUY-Orders: der
@@ -213,8 +223,10 @@ def render() -> None:
                 key="btn_pt_order",
             ):
                 if pt_dir == "BUY":
-                    spread_f = st.session_state.pt_spread / 100
-                    qty = invest / (price_pt * (1 + spread_f))
+                    _, _spread, _fee = trade_costs(
+                        ticker_pt, st.session_state.pt_order_cost, st.session_state.pt_spread
+                    )
+                    qty = invest / (price_pt_eur * (1 + (_spread + _fee) / 100))
                 else:
                     qty = pt_state_now.positions.get(ticker_pt, {}).get("quantity", 0)
                 res = pt.place_order(ticker_pt, pt_dir, qty, price_pt, signal=sig_str)
@@ -293,7 +305,7 @@ def render() -> None:
                     if pred and pred != "?":
                         label += f" · Signal: {pred} ({conf:.0%})"
 
-                price_str = f" · Kurs {price:.2f} €" if price else ""
+                price_str = f" · Kurs {price:.2f}" if price else ""
                 pval_str = f" · Portfolio {pval:,.0f} €" if pval else ""
                 return f"{icon} Zyklus {entry.get('cycle', '?')}: {label}{price_str}{pval_str}"
 

@@ -33,8 +33,12 @@ def _env_float(
 
 
 # --- Handelskosten ---
-ORDER_COST_EUR: float = 5.0
-SPREAD_PERCENT: float = 0.1
+# Aktien/ETFs: feste Gebühr je Order (Neo-Broker-Niveau) plus Spread
+ORDER_COST_EUR: float = _env_float("ORDER_COST_EUR", 1.0, lo=0.0)
+SPREAD_PERCENT: float = _env_float("SPREAD_PERCENT", 0.05, lo=0.0)
+# Krypto: prozentuale Börsengebühr je Trade (Binance-Spot-Niveau), kein fester Betrag
+CRYPTO_FEE_PCT: float = _env_float("CRYPTO_FEE_PCT", 0.1, lo=0.0)
+CRYPTO_SPREAD_PCT: float = _env_float("CRYPTO_SPREAD_PCT", 0.0, lo=0.0)
 
 # --- Paper-Trading ---
 DEFAULT_BUDGET_EUR: float = 10_000.0
