@@ -147,6 +147,7 @@ def select_strategy(
     cost_bps: float | None = None,
     model_candidates: tuple[str, ...] = (),
     symbol: str | None = None,
+    interval: str = "1d",
 ) -> SelectionResult:
     """
     Führt die automatische Walk-Forward-Auswahl aus.
@@ -158,6 +159,7 @@ def select_strategy(
         cost_bps:     Kosten je Positionswechsel in Basispunkten; None = automatisch
                       nach Markt (Aktie: Spread + umgelegte Ordergebühr, Krypto: Gebühr).
         symbol:       Ticker für Markt-Regeln; None = ``df.attrs["symbol"]``.
+        interval:     Zeitebene der Kerzen ("1d" oder "1h"); Fenster zählen in Kerzen.
         model_candidates: Schlüssel aus ``MODEL_CANDIDATES`` (z. B. "ml_gbm", "lstm").
                       Sie werden pro Fenster neu trainiert und erscheinen in der
                       Familien-Tabelle; an der Auto-Auswahl nehmen sie nicht teil,
@@ -166,13 +168,13 @@ def select_strategy(
     n = len(df)
     if n < train_window + MIN_OOS_DAYS:
         raise ValueError(
-            f"Zu wenig Daten: {n} Handelstage, benötigt werden mind. "
+            f"Zu wenig Daten: {n} Kerzen, benötigt werden mind. "
             f"{train_window + MIN_OOS_DAYS} (Auswahl-Fenster {train_window} + "
-            f"{MIN_OOS_DAYS} Tage Test). Längere Historie (z. B. 5y) laden."
+            f"{MIN_OOS_DAYS} Kerzen Test). Längere Historie laden oder kürzere Fenster wählen."
         )
 
     symbol = symbol or str(df.attrs.get("symbol", ""))
-    ppy = periods_per_year(symbol)
+    ppy = periods_per_year(symbol, interval, df.index)
     if cost_bps is None:
         cost_bps = lab_cost_bps(symbol)
     positions, returns, meta = _candidate_returns(df, cost_bps)
@@ -253,6 +255,7 @@ def select_strategy(
         "n_folds": len(folds),
         "cost_bps": cost_bps,
         "periods_per_year": ppy,
+        "interval": interval,
     }
 
     if len(oos) < MIN_OOS_DAYS or len(folds) < 3:
@@ -303,6 +306,7 @@ def compare_with_buy_hold(
     positions: pd.Series,
     cost_bps: float | None = None,
     symbol: str = "",
+    interval: str = "1d",
 ) -> dict:
     """
     Gemeinsamer Maßstab für JEDE Signalquelle (Backtesting-Tab, Labor, Modelle).
@@ -312,7 +316,7 @@ def compare_with_buy_hold(
     Achtung: Ein Urteil ist nur out-of-sample aussagekräftig – wurde die
     Methode auf denselben Daten ausgesucht oder angepasst, ist es geschönt.
     """
-    ppy = periods_per_year(symbol)
+    ppy = periods_per_year(symbol, interval, close.index)
     if cost_bps is None:
         cost_bps = lab_cost_bps(symbol)
     pos = positions.reindex(close.index).fillna(0.0)

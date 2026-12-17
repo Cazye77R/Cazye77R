@@ -243,7 +243,7 @@ def test_portfolio_lab_mixed_stock_and_crypto():
     stock = stock[stock.index.dayofweek < 5]  # Aktien: nur Werktage
     res = run_portfolio_lab({"BTC-USD": crypto, "AAPL": stock}, train_window=252, test_window=63)
     m = res.metrics
-    assert m["periods_per_year"] == 365
+    assert 360 <= m["periods_per_year"] <= 370  # gemeinsamer Kalender inkl. Wochenenden
     assert len(res.portfolio_returns) == len(res.basket_returns) >= 120
     assert (res.weights.sum(axis=1) <= 0.7 + 1e-9).all()  # 2 Werte x 35 %
     assert set(res.target_weights) == {"BTC-USD", "AAPL"}
@@ -286,7 +286,7 @@ def test_portfolio_tab_renders_end_to_end(tmp_path, monkeypatch):
 
         frames = st.session_state["frames"]
         with (
-            mock.patch.object(tp, "cached_ohlcv", side_effect=lambda t, p: frames[t]),
+            mock.patch.object(tp, "cached_ohlcv", side_effect=lambda t, p, i="1d": frames[t]),
             mock.patch.object(tp, "save_watchlist"),
             mock.patch.object(tp, "load_watchlist", return_value=list(frames)),
         ):
@@ -326,3 +326,36 @@ def test_analysis_tab_respects_llm_prediction_flag(llm_on, monkeypatch):
     labels = [t.label for t in at.tabs]
     assert ("🤖 LLM-Zyklus" in labels) is llm_on
     assert "🧪 Strategie-Labor" in labels
+
+
+def _hourly(n, seed, crypto=True):
+    rng = np.random.default_rng(seed)
+    idx = pd.date_range("2024-01-01", periods=n, freq="h")
+    c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.004, n))), index=idx)
+    df = pd.DataFrame({"Open": c, "High": c * 1.002, "Low": c * 0.998, "Close": c, "Volume": 1e4})
+    if not crypto:  # Aktie: nur 9–16 Uhr an Werktagen (7 Kerzen je Tag)
+        df = df[(df.index.dayofweek < 5) & (df.index.hour >= 9) & (df.index.hour < 16)]
+    return df
+
+
+def test_hourly_annualization():
+    from modules.markets import periods_per_year
+
+    assert periods_per_year("BTC-USD", "1h") == 24 * 365
+    stock = _hourly(24 * 60, 1, crypto=False)
+    assert periods_per_year("AAPL", "1h", stock.index) == 252 * 7
+    with pytest.raises(ValueError):
+        periods_per_year("AAPL", "5m")
+
+
+def test_portfolio_lab_hourly_mixed():
+    from modules.portfolio_lab import run_portfolio_lab
+
+    crypto = _hourly(24 * 400, 5)
+    stock = _hourly(24 * 400, 6, crypto=False)  # ~2000 Stundenkerzen
+    res = run_portfolio_lab(
+        {"BTC-USD": crypto, "AAPL": stock}, train_window=1000, test_window=250, interval="1h"
+    )
+    assert res.metrics["interval"] == "1h"
+    assert res.metrics["periods_per_year"] > 8000  # gemeinsamer Stundenkalender inkl. Krypto
+    assert res.per_symbol["AAPL"].metrics["periods_per_year"] == 252 * 7

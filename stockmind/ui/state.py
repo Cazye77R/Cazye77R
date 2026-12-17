@@ -68,9 +68,60 @@ def cached_models_info() -> list:
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def cached_ohlcv(ticker: str, period: str) -> pd.DataFrame:
+def cached_ohlcv(ticker: str, period: str, interval: str = "1d") -> pd.DataFrame:
     """Gecachte OHLCV-Daten (5 min TTL, zusätzlich zum Parquet-Datei-Cache)."""
-    return fetch_ohlcv(ticker, period=period)
+    return fetch_ohlcv(ticker, period=period, interval=interval)
+
+
+# Zeitebenen für Labor, Portfolio-Labor und Autopilot. Fenster zählen in Kerzen.
+TIMEFRAMES: dict[str, dict] = {
+    "1d": {
+        "label": "Tageskerzen",
+        "period": "10y",
+        "train": [252, 378, 504, 756],
+        "train_default": 504,
+        "test": [21, 42, 63, 126],
+        "test_default": 63,
+        "unit": "Tage",
+    },
+    "1h": {
+        "label": "Stundenkerzen",
+        "period": "730d",  # Yahoo liefert Stundenkerzen nur ~2 Jahre zurück
+        "train": [500, 1000, 2000, 3000],
+        "train_default": 1000,
+        "test": [100, 250, 500],
+        "test_default": 250,
+        "unit": "Stunden",
+    },
+}
+
+
+def timeframe_controls(key: str) -> tuple[str, int, int]:
+    """Auswahl Zeitebene + Fenstergrößen; gibt (interval, train_window, test_window) zurück."""
+    interval = st.radio(
+        "Zeitebene",
+        list(TIMEFRAMES),
+        format_func=lambda k: TIMEFRAMES[k]["label"],
+        horizontal=True,
+        key=f"{key}_tf",
+        help="Stundenkerzen: mehr Signale und Daten, aber Kosten wiegen schwerer; "
+        "Aktien liefern nur ~2 Jahre Stundenhistorie.",
+    )
+    tf = TIMEFRAMES[interval]
+    c1, c2 = st.columns(2)
+    train = c1.select_slider(
+        f"Auswahl-Fenster ({tf['unit']})",
+        tf["train"],
+        value=tf["train_default"],
+        key=f"{key}_tr_{interval}",
+    )
+    test = c2.select_slider(
+        f"Test-Fenster ({tf['unit']})",
+        tf["test"],
+        value=tf["test_default"],
+        key=f"{key}_te_{interval}",
+    )
+    return interval, int(train), int(test)
 
 
 @st.cache_data(ttl=3600, show_spinner=False)

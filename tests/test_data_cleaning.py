@@ -83,3 +83,52 @@ def test_search_probes_ticker_when_yahoo_search_is_down(monkeypatch):
     assert res and res[0]["symbol"] == "SAP.DE"
     assert seen == ["SAP", "SAP.DE"]
     assert df_mod.search_stocks("not a ticker!!") == []
+
+
+def test_period_days_and_yahoo_intraday_clamp():
+    assert df_mod.period_days("10y") == 3650
+    assert df_mod.period_days("6mo") == 180
+    assert df_mod.period_days("730d") == 730
+    assert df_mod._yf_period("10y", "1h") == "729d"
+    assert df_mod._yf_period("60d", "1h") == "60d"
+    assert df_mod._yf_period("10y", "1d") == "10y"
+
+
+def test_binance_pair_mapping():
+    assert df_mod._binance_pair("BTC-USD") == "BTCUSDT"
+    assert df_mod._binance_pair("eth-eur") == "ETHEUR"
+    assert df_mod._binance_pair("AAPL") is None
+    assert df_mod._binance_pair("BRK-B") is None
+
+
+def test_binance_paginates_until_end(monkeypatch):
+    """3500 Stundenkerzen → 4 Anfragen à max. 1000, lückenlos aneinandergehängt."""
+    hour = 3_600_000
+    start = 1_700_000_000_000
+    total = 3500
+    calls = []
+
+    class Resp:
+        def __init__(self, data):
+            self._d = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._d
+
+    def fake_get(url, params, timeout):
+        calls.append(params)
+        first = max(0, (params["startTime"] - start) // hour)
+        idx = range(first, min(first + params["limit"], total))
+        return Resp([[start + i * hour, "1", "2", "0.5", str(100 + i), "10"] for i in idx])
+
+    monkeypatch.setattr(df_mod.requests, "get", fake_get)
+    monkeypatch.setattr(df_mod.time, "time", lambda: (start + total * hour) / 1000)
+    monkeypatch.setattr(df_mod, "period_days", lambda p: (total * hour) // 86_400_000 + 1)
+    out = df_mod._fetch_binance_ohlcv("BTC-USD", "x", "1h")
+    assert len(calls) == 4 and all(c["limit"] == 1000 for c in calls)
+    assert len(out) == total
+    assert out.index.is_monotonic_increasing and not out.index.duplicated().any()
+    assert out["Close"].iloc[-1] == 100 + total - 1

@@ -224,6 +224,14 @@ python autopilot.py AAPL BTC-USD  # eigene Ticker statt Watchlist
 Standard: Prüfung alle 6 Stunden (`--interval` in Minuten). Beenden mit Strg+C oder einer
 leeren Datei `data/AUTOPILOT_STOP`.
 
+### Stundenkerzen
+
+Labor, Portfolio-Labor und Autopilot können auch mit **1-Stunden-Kerzen** arbeiten
+(Umschalter „Zeitebene“ bzw. `python autopilot.py --timeframe 1h`, prüft dann stündlich).
+Fenster zählen dann in Stunden (Standard: 1000 Auswahl, 250 Test). Krypto kommt von Binance
+(lange Historie), Aktien von Yahoo (nur ~2 Jahre Stundenhistorie, Handelszeiten). Bei
+Stundenkerzen wiegen die Kosten deutlich schwerer – im Labor vorher prüfen, ob sich das lohnt.
+
 ### Auf einem Server (Docker)
 
 ```bash

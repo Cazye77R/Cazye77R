@@ -11,7 +11,7 @@ from modules.strategies import STRATEGIES
 from modules.strategy_selector import VERDICT_TEXT, SelectionResult, select_strategy
 
 from ui.charts import GREEN, RED
-from ui.state import cached_ohlcv
+from ui.state import TIMEFRAMES, cached_ohlcv, timeframe_controls
 
 
 def _equity_fig(res: SelectionResult) -> go.Figure:
@@ -49,8 +49,9 @@ def _run(
     test_window: int,
     cost_bps: float,
     model_candidates: tuple[str, ...] = (),
+    interval: str = "1d",
 ) -> SelectionResult:
-    df = cached_ohlcv(ticker, "10y")
+    df = cached_ohlcv(ticker, TIMEFRAMES[interval]["period"], interval)
     if df is None or df.empty:
         raise ValueError(
             df.attrs.get("error", "Keine Daten.") if df is not None else "Keine Daten."
@@ -62,6 +63,7 @@ def _run(
         cost_bps=cost_bps,
         model_candidates=model_candidates,
         symbol=ticker,
+        interval=interval,
     )
 
 
@@ -72,10 +74,8 @@ def render(ticker: str) -> None:
         "wählt sie die beste anhand der Vergangenheit und handelt sie danach ungesehen. "
         "Nur dieses Out-of-Sample-Ergebnis zählt."
     )
-    c1, c2, c3 = st.columns(3)
-    train_window = c1.select_slider("Auswahl-Fenster (Tage)", [252, 378, 504, 756], value=504)
-    test_window = c2.select_slider("Test-Fenster (Tage)", [21, 42, 63, 126], value=63)
-    cost_bps = c3.slider(
+    interval, train_window, test_window = timeframe_controls("lab")
+    cost_bps = st.slider(
         "Kosten je Wechsel (Basispunkte)",
         0,
         50,
@@ -104,11 +104,14 @@ def render(ticker: str) -> None:
     models = tuple(k for k, on in (("ml_gbm", use_ml), ("lstm", use_lstm and lstm_ok)) if on)
 
     if st.button("🧪 Beste Strategie finden", type="primary", key="btn_lab"):
-        with st.spinner("Teste alle Strategien (10 Jahre Historie)…"):
+        with st.spinner(f"Teste alle Strategien ({TIMEFRAMES[interval]['label']})…"):
             try:
                 st.session_state["lab_result"] = {
                     "ticker": ticker,
-                    "res": _run(ticker, train_window, test_window, float(cost_bps), models),
+                    "interval": interval,
+                    "res": _run(
+                        ticker, train_window, test_window, float(cost_bps), models, interval
+                    ),
                 }
             except ValueError as exc:
                 st.session_state["lab_result"] = None
@@ -141,7 +144,7 @@ def render(ticker: str) -> None:
     if res.current:
         cur = res.current
         st.markdown(
-            f"**Aktuelle Auswahl** (auf den letzten Tagen gewählt): {cur['strategy']} → "
+            f"**Aktuelle Auswahl** (auf den jüngsten Daten gewählt): {cur['strategy']} → "
             f"**{cur['position_now']}**"
         )
         st.caption("Keine Anlageberatung – ein Hinweis aus historischen Daten, keine Prognose.")
@@ -160,7 +163,7 @@ def render(ticker: str) -> None:
             "total_return_pct": "Rendite %",
             "sharpe": "Sharpe",
             "max_drawdown_pct": "Max DD %",
-            "days": "Tage",
+            "days": "Kerzen",
             "t_vs_bh": "t vs. B&H",
         }
     )

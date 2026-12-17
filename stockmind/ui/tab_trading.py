@@ -371,6 +371,7 @@ def render() -> None:
                             _cur["params"],
                             invest_pct=at_invest,
                             label=_cur["strategy"],
+                            interval=_lab.get("interval", "1d"),
                         )
                     st.session_state.auto_trade_result = {"log": [_at_log_line(_e)]}
                     st.rerun()

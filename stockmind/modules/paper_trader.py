@@ -619,6 +619,7 @@ class PaperTrader:
         params: dict,
         invest_pct: float = 0.2,
         label: str = "",
+        interval: str = "1d",
     ) -> dict[str, object]:
         """
         Handelt EIN Signal einer regelbasierten Strategie (ohne LLM).
@@ -633,7 +634,8 @@ class PaperTrader:
         strat = STRATEGIES.get(strategy_key)
         if strat is None:
             return {"decision": "SKIP", "reason": f"Unbekannte Strategie '{strategy_key}'"}
-        df = fetch_ohlcv(symbol, period="2y")
+        # Gleiche Zeitebene wie bei der Auswahl – sonst passen die Parameter nicht
+        df = fetch_ohlcv(symbol, period="2y" if interval == "1d" else "60d", interval=interval)
         if df.empty:
             return {"decision": "SKIP", "reason": "Kein Kurs abrufbar"}
         target = int(strat.positions(df, params).iloc[-1] >= 0.5)

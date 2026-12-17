@@ -142,3 +142,32 @@ def test_explain_stores_summary(env, tmp_path, monkeypatch):
     env.run(["AAA"], explain=True)
     last = autopilot.load_state(tmp_path / "s.json")["_last_summary"]
     assert last["source"] == "regel" and "AAA" in last["text"]
+
+
+def test_timeframe_switch_reselects_and_fetches_hourly(env, monkeypatch):
+    seen = []
+    orig = autopilot.fetch_ohlcv
+    monkeypatch.setattr(
+        autopilot, "fetch_ohlcv", lambda s, period="2y", interval="1d": seen.append(interval) or orig(s)
+    )
+    env.run(["AAA"])
+    env.run(["AAA"], interval="1h")
+    assert env.calls["select"] == 2  # Wechsel der Zeitebene erzwingt neue Auswahl
+    assert seen[-1] == "1h"
+    with pytest.raises(ValueError):
+        env.run(["AAA"], interval="5m")
+
+
+def test_cli_timeframe_sets_default_interval(monkeypatch, tmp_path):
+    import autopilot as cli
+
+    monkeypatch.setattr(cli, "stop_path", lambda: tmp_path / "STOP")
+    monkeypatch.setattr(cli, "load_watchlist", lambda: ["BTC-USD"])
+    monkeypatch.setattr(cli, "PaperTrader", lambda **k: object())
+    seen = []
+    monkeypatch.setattr(
+        cli, "run_forever", lambda t, interval_min, **k: seen.append((interval_min, k["interval"]))
+    )
+    cli.main(["--timeframe", "1h"])
+    cli.main([])
+    assert seen == [(60.0, "1h"), (360.0, "1d")]

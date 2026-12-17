@@ -18,7 +18,7 @@ import os
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, TypedDict
 
 import pandas as pd
 from config import DATA_DIR, MAX_SYMBOL_EXPOSURE_PCT
@@ -65,8 +65,26 @@ def save_state(state: dict, path: Path | None = None) -> None:
     os.replace(tmp, p)
 
 
-def _needs_reselect(entry: dict | None, reselect_days: int, now: datetime) -> bool:
+class _Timeframe(TypedDict):
+    history: str
+    recent: str
+    train: int
+    test: int
+
+
+# Datenzeitraum und Walk-Forward-Fenster je Zeitebene (Fenster in Kerzen)
+TIMEFRAME_SETTINGS: dict[str, _Timeframe] = {
+    "1d": {"history": "10y", "recent": "2y", "train": 504, "test": 63},
+    "1h": {"history": "730d", "recent": "60d", "train": 1000, "test": 250},
+}
+
+
+def _needs_reselect(
+    entry: dict | None, reselect_days: int, now: datetime, interval: str = "1d"
+) -> bool:
     if not entry or "selected_at" not in entry:
+        return True
+    if entry.get("interval", "1d") != interval:
         return True
     try:
         age = now - datetime.fromisoformat(entry["selected_at"])
@@ -82,16 +100,20 @@ def _ensure_selection(
     now: datetime,
     state_file: Path | None,
     log: Callable[[str], None],
+    interval: str = "1d",
 ) -> dict:
     """Gespeicherte Strategie-Auswahl des Tickers, alle ``reselect_days`` neu gewählt."""
     entry = state.get(ticker)
-    if not _needs_reselect(entry, reselect_days, now):
+    if not _needs_reselect(entry, reselect_days, now, interval):
         assert entry is not None
         return entry
-    df = fetch_ohlcv(ticker, period="10y")
+    tf = TIMEFRAME_SETTINGS[interval]
+    df = fetch_ohlcv(ticker, period=tf["history"], interval=interval)
     if df.empty:
         raise RuntimeError(df.attrs.get("error", "Keine Daten"))
-    res = select_strategy(df, symbol=ticker)
+    res = select_strategy(
+        df, symbol=ticker, interval=interval, train_window=tf["train"], test_window=tf["test"]
+    )
     if not res.current:
         raise RuntimeError("Keine Strategie wählbar")
     entry = {
@@ -101,6 +123,7 @@ def _ensure_selection(
         "verdict": res.verdict,
         "excess_tstat": res.metrics["excess_tstat"],
         "selected_at": now.isoformat(timespec="seconds"),
+        "interval": interval,
     }
     state[ticker] = entry
     save_state(state, state_file)
@@ -124,6 +147,7 @@ def run_once(
     tolerance: float = 0.25,
     explain: bool = False,
     provider: str | None = None,
+    interval: str = "1d",
 ) -> list[dict]:
     """
     Ein Durchlauf über die Watchlist: Signale bestimmen, dann auf gleiche Gewichte umschichten.
@@ -139,7 +163,10 @@ def run_once(
 
     Mit ``explain=True`` fasst das LLM (bzw. ohne LLM eine Regel) den Lauf in Worten
     zusammen; die Zusammenfassung landet im Log und im Zustand (``_last_summary``).
+    ``interval`` ("1d" oder "1h") bestimmt die Zeitebene für Auswahl und Signale.
     """
+    if interval not in TIMEFRAME_SETTINGS:
+        raise ValueError(f"Nicht unterstützte Zeitebene: {interval}")
     trader = trader or PaperTrader(name="autopilot")
     now = now or datetime.now()
     state = load_state(state_file)
@@ -152,8 +179,10 @@ def run_once(
     # --- 1. Signale + Stops ------------------------------------------------
     for ticker in tickers:
         try:
-            entry = _ensure_selection(ticker, state, reselect_days, now, state_file, log)
-            df = fetch_ohlcv(ticker, period="2y")
+            entry = _ensure_selection(ticker, state, reselect_days, now, state_file, log, interval)
+            df = fetch_ohlcv(
+                ticker, period=TIMEFRAME_SETTINGS[interval]["recent"], interval=interval
+            )
             if df.empty:
                 raise RuntimeError(df.attrs.get("error", "Kein Kurs abrufbar"))
             frames[ticker], prices[ticker] = df, float(df["Close"].iloc[-1])

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 
+import pandas as pd
 from config import (
     CRYPTO_FEE_PCT,
     CRYPTO_SPREAD_PCT,
@@ -65,9 +66,33 @@ def asset_class(symbol: str) -> str:
     return "crypto" if s.rsplit("-", 1)[1] in _CRYPTO_QUOTES else "stock"
 
 
-def periods_per_year(symbol: str) -> int:
-    """Handelstage pro Jahr für Annualisierung (Sharpe, Volatilität)."""
-    return 365 if asset_class(symbol) == "crypto" else 252
+def periods_per_year(symbol: str, interval: str = "1d", index: pd.Index | None = None) -> int:
+    """
+    Kerzen pro Jahr für die Annualisierung (Sharpe, Volatilität).
+
+    Tageskerzen: 365 (Krypto) bzw. 252 (Aktien). Stundenkerzen: Krypto 24 × 365;
+    Aktien Handelstage × Stundenkerzen je Tag – aus den Daten geschätzt (XETRA hat
+    mehr Handelsstunden als die US-Börsen), sonst 7 je Tag.
+    """
+    days = 365 if asset_class(symbol) == "crypto" else 252
+    if interval == "1d":
+        return days
+    if interval != "1h":
+        raise ValueError(f"Nicht unterstützte Zeitebene: {interval}")
+    if asset_class(symbol) == "crypto":
+        return 24 * 365
+    per_day = 7
+    if index is not None and len(index) > 0:
+        counts = pd.Series(1, index=pd.DatetimeIndex(index).normalize()).groupby(level=0).sum()
+        per_day = int(counts.median()) or 7
+    return days * per_day
+
+
+def bars_per_year_from_calendar(index: pd.Index) -> int:
+    """Kerzen pro Jahr direkt aus einem Zeitindex (für gemischte Kalender im Portfolio)."""
+    idx = pd.DatetimeIndex(index)
+    years = (idx.max() - idx.min()).total_seconds() / (365.25 * 86_400)
+    return max(1, round(len(idx) / years)) if years > 0 else 252
 
 
 def currency(symbol: str) -> str:

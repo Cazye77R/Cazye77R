@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 from config import MAX_SYMBOL_EXPOSURE_PCT
 
-from modules.markets import asset_class, lab_cost_bps
+from modules.markets import bars_per_year_from_calendar, lab_cost_bps
 from modules.strategies import annualized_sharpe, max_drawdown_pct, total_return_pct
 from modules.strategy_selector import (
     MIN_OOS_DAYS,
@@ -66,6 +66,7 @@ def run_portfolio_lab(
     test_window: int = 63,
     max_weight: float = MAX_SYMBOL_EXPOSURE_PCT / 100,
     model_candidates: tuple[str, ...] = (),
+    interval: str = "1d",
 ) -> PortfolioLabResult:
     """
     Args:
@@ -73,6 +74,7 @@ def run_portfolio_lab(
         train_window: Auswahl-Fenster je Wert (Handelstage bzw. Kalendertage bei Krypto)
         test_window:  Test-Fenster je Wert
         max_weight:   Obergrenze je Wert (Anteil 0–1), wie im Risk-Manager
+        interval:     Zeitebene ("1d" oder "1h"); Fenster zählen in Kerzen
     """
     per_symbol: dict[str, SelectionResult] = {}
     errors: dict[str, str] = {}
@@ -84,6 +86,7 @@ def run_portfolio_lab(
                 test_window=test_window,
                 model_candidates=model_candidates,
                 symbol=sym,
+                interval=interval,
             )
         except ValueError as exc:
             errors[sym] = str(exc)
@@ -99,7 +102,7 @@ def run_portfolio_lab(
     calendar = calendar[(calendar >= start) & (calendar <= end)]
     if len(calendar) < MIN_OOS_DAYS:
         raise ValueError(
-            f"Gemeinsamer Test-Zeitraum zu kurz ({len(calendar)} Tage): Werte mit kurzer "
+            f"Gemeinsamer Test-Zeitraum zu kurz ({len(calendar)} Kerzen): Werte mit kurzer "
             "Historie entfernen oder kürzere Fenster wählen."
         )
 
@@ -122,7 +125,9 @@ def run_portfolio_lab(
     port = _portfolio_returns(closes, weights, cost)
     basket = _portfolio_returns(closes, basket_w, cost)
 
-    ppy = 365 if any(asset_class(s) == "crypto" for s in syms) else 252
+    # Kerzen pro Jahr aus dem gemeinsamen Kalender: Tageskerzen mit Krypto ≈ 365,
+    # reine Aktien ≈ 252; Stundenkerzen entsprechend mehr
+    ppy = bars_per_year_from_calendar(calendar)
     t = _tstat(port - basket)
 
     def _m(r: pd.Series) -> dict:
@@ -143,6 +148,7 @@ def run_portfolio_lab(
         "end": str(calendar[-1].date()),
         "periods_per_year": ppy,
         "max_weight_pct": round(max_weight * 100, 1),
+        "interval": interval,
     }
     if t > 1.96:
         verdict = "besser"

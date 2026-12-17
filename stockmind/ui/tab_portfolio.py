@@ -11,23 +11,27 @@ from modules.strategy_selector import COMPARE_TEXT
 from modules.watchlist import load_watchlist, parse_tickers, save_watchlist
 
 from ui.charts import GREEN, RED
-from ui.state import cached_ohlcv
+from ui.state import TIMEFRAMES, cached_ohlcv, timeframe_controls
 from ui.style import section
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _run(tickers: tuple[str, ...], train_window: int, test_window: int) -> PortfolioLabResult:
+def _run(
+    tickers: tuple[str, ...], train_window: int, test_window: int, interval: str = "1d"
+) -> PortfolioLabResult:
     data = {}
     missing = []
     for t in tickers:
-        df = cached_ohlcv(t, "10y")
+        df = cached_ohlcv(t, TIMEFRAMES[interval]["period"], interval)
         if df is None or df.empty:
             missing.append(t)
         else:
             data[t] = df
     if not data:
         raise ValueError("Für keinen Ticker konnten Kurse geladen werden.")
-    res = run_portfolio_lab(data, train_window=train_window, test_window=test_window)
+    res = run_portfolio_lab(
+        data, train_window=train_window, test_window=test_window, interval=interval
+    )
     for t in missing:
         res.errors[t] = "Keine Kursdaten"
     return res
@@ -78,9 +82,7 @@ def _render_lab() -> None:
                 for t in tickers
             )
         )
-    c1, c2 = st.columns(2)
-    train_window = c1.select_slider("Auswahl-Fenster (Tage)", [252, 378, 504, 756], value=504)
-    test_window = c2.select_slider("Test-Fenster (Tage)", [21, 42, 63, 126], value=63)
+    interval, train_window, test_window = timeframe_controls("pf")
 
     b1, b2 = st.columns(2)
     if b1.button("💾 Watchlist speichern", key="btn_pf_save", disabled=not tickers):
@@ -90,9 +92,11 @@ def _render_lab() -> None:
         "🧪 Portfolio testen", type="primary", key="btn_pf_run", disabled=len(tickers) < 2
     ):
         save_watchlist(tickers)
-        with st.spinner(f"Teste {len(tickers)} Werte (10 Jahre Historie)…"):
+        with st.spinner(f"Teste {len(tickers)} Werte ({TIMEFRAMES[interval]['label']})…"):
             try:
-                st.session_state["pf_result"] = _run(tuple(tickers), train_window, test_window)
+                st.session_state["pf_result"] = _run(
+                    tuple(tickers), train_window, test_window, interval
+                )
             except ValueError as exc:
                 st.session_state["pf_result"] = None
                 st.error(str(exc))
@@ -193,7 +197,19 @@ def _render_autopilot() -> None:
     c1, c2 = st.columns(2)
     if c1.button("▶ Autopilot-Durchlauf jetzt", key="btn_ap_run"):
         with st.spinner("Autopilot läuft (Daten laden, Strategien prüfen, umschichten)…"):
-            out = run_once(load_watchlist(), pt, explain=True, provider=current_provider())
+            # Zeitebene wie beim laufenden Autopiloten (Startskript/Server), sonst Tageskerzen
+            ap_state = load_state()
+            tf = next(
+                (
+                    e.get("interval", "1d")
+                    for k, e in ap_state.items()
+                    if not k.startswith("_") and isinstance(e, dict)
+                ),
+                "1d",
+            )
+            out = run_once(
+                load_watchlist(), pt, explain=True, provider=current_provider(), interval=tf
+            )
         st.session_state["ap_last_run"] = out
         st.rerun()
     if c2.button("📰 News zur Watchlist", key="btn_ap_news"):

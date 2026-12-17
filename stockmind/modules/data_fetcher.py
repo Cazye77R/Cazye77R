@@ -67,14 +67,6 @@ _DE_SFXS = frozenset({"F", "MU", "BE", "HM", "DU", "HA"})
 
 # Binance REST API für Crypto-OHLCV
 _BINANCE_URL = "https://api.binance.com/api/v3/klines"
-_BINANCE_PERIOD_LIMIT: dict[str, int] = {
-    "1mo": 30,
-    "3mo": 90,
-    "6mo": 180,
-    "1y": 365,
-    "2y": 730,
-    "5y": 1825,
-}
 _BINANCE_INTERVAL_MAP: dict[str, str] = {
     "1d": "1d",
     "1h": "1h",
@@ -460,8 +452,21 @@ def _normalize_raw(raw: pd.DataFrame) -> Optional[pd.DataFrame]:
     return df if len(df) >= 2 else None
 
 
+# Yahoo liefert Intraday-Kerzen nur für begrenzte Zeiträume
+_YF_INTRADAY_MAX_DAYS = {"1h": 729, "90m": 59, "30m": 59, "15m": 59, "5m": 59, "1m": 7}
+
+
+def _yf_period(period: str, interval: str) -> str:
+    """Kürzt den Zeitraum auf das, was Yahoo für das Intervall liefert (1h: ~2 Jahre)."""
+    limit = _YF_INTRADAY_MAX_DAYS.get(interval)
+    if limit and period_days(period) > limit:
+        return f"{limit}d"
+    return period
+
+
 def _fetch_yf_history(symbol: str, period: str, interval: str) -> Optional[pd.DataFrame]:
     """Primärer yfinance-Download via Ticker.history() – robuster als yf.download()."""
+    period = _yf_period(period, interval)
     try:
         raw = _with_retry(
             lambda: yf.Ticker(symbol).history(
@@ -486,6 +491,7 @@ def _fetch_yf_history(symbol: str, period: str, interval: str) -> Optional[pd.Da
 
 def _fetch_yf_download(symbol: str, period: str, interval: str) -> Optional[pd.DataFrame]:
     """Fallback-Download via yf.download() mit MultiIndex-Normalisierung."""
+    period = _yf_period(period, interval)
     try:
         raw = _with_retry(
             lambda: yf.download(
@@ -507,44 +513,85 @@ def _fetch_yf_download(symbol: str, period: str, interval: str) -> Optional[pd.D
         return None
 
 
+_BINANCE_QUOTES = {"USD": "USDT", "USDT": "USDT", "EUR": "EUR", "USDC": "USDC"}
+_BINANCE_MAX_LIMIT = 1000
+_INTERVAL_MINUTES = {"1h": 60, "1d": 1440, "1wk": 10080, "1mo": 43200}
+
+
+def period_days(period: str) -> int:
+    """Länge eines yfinance-Zeitraums in Kalendertagen ("6mo" → 180, "730d" → 730, "max" → 3650)."""
+    m = re.fullmatch(r"(\d+)(d|wk|mo|y)", period.strip().lower())
+    if not m:
+        return 3650 if period == "max" else 365
+    n, unit = int(m.group(1)), m.group(2)
+    return n * {"d": 1, "wk": 7, "mo": 30, "y": 365}[unit]
+
+
+def _binance_pair(symbol: str) -> Optional[str]:
+    """BTC-USD → BTCUSDT, ETH-EUR → ETHEUR; None für Nicht-Krypto."""
+    if "-" not in symbol:
+        return None
+    base, quote = symbol.upper().rsplit("-", 1)
+    q = _BINANCE_QUOTES.get(quote)
+    return base + q if q and base.isalnum() else None
+
+
 def _fetch_binance_ohlcv(symbol: str, period: str, interval: str) -> Optional[pd.DataFrame]:
     """
-    OHLCV von Binance REST API für Krypto-Symbole (Format: BTC-USD → BTCUSDT).
-    Kein API-Key erforderlich für öffentliche Kurs-Daten.
+    OHLCV von der Binance REST API für Krypto-Symbole (BTC-USD → BTCUSDT).
+
+    Lädt seitenweise (max. 1000 Kerzen je Anfrage) ab Beginn des Zeitraums, damit
+    auch "10y" Tageskerzen oder 2 Jahre Stundenkerzen vollständig ankommen.
+    Kein API-Key nötig.
     """
-    if not symbol.endswith("-USD"):
+    pair = _binance_pair(symbol)
+    b_interval = _BINANCE_INTERVAL_MAP.get(interval)
+    if pair is None or b_interval is None:
         return None
-    base = symbol[:-4]  # "BTC" aus "BTC-USD"
-    binance_sym = base + "USDT"
-    limit = _BINANCE_PERIOD_LIMIT.get(period, 365)
-    b_interval = _BINANCE_INTERVAL_MAP.get(interval, "1d")
+    step_ms = _INTERVAL_MINUTES.get(interval, 1440) * 60_000
+    end_ms = int(time.time() * 1000)
+    start_ms = end_ms - period_days(period) * 86_400_000
+    rows: list[list] = []
     try:
-        resp = requests.get(
-            _BINANCE_URL,
-            params={"symbol": binance_sym, "interval": b_interval, "limit": limit},  # type: ignore[arg-type]
-            timeout=10,
-        )
-        resp.raise_for_status()
-        klines = resp.json()
-        if not klines or not isinstance(klines, list):
-            return None
-        rows = [
-            {
-                "Date": pd.Timestamp(k[0], unit="ms"),
-                "Open": float(k[1]),
-                "High": float(k[2]),
-                "Low": float(k[3]),
-                "Close": float(k[4]),
-                "Volume": float(k[5]),
-            }
-            for k in klines
-        ]
-        df = pd.DataFrame(rows).set_index("Date")
-        df.index = pd.to_datetime(df.index).tz_localize(None)
-        return df if len(df) >= 2 else None
+        for _ in range(200):  # Sicherheitsgrenze: 200 × 1000 Kerzen
+            resp = requests.get(
+                _BINANCE_URL,
+                params={  # type: ignore[arg-type]
+                    "symbol": pair,
+                    "interval": b_interval,
+                    "startTime": start_ms,
+                    "limit": _BINANCE_MAX_LIMIT,
+                },
+                timeout=10,
+            )
+            resp.raise_for_status()
+            klines = resp.json()
+            if not klines or not isinstance(klines, list):
+                break
+            rows.extend(klines)
+            if len(klines) < _BINANCE_MAX_LIMIT:
+                break
+            start_ms = int(klines[-1][0]) + step_ms
+            if start_ms >= end_ms:
+                break
     except Exception as exc:
-        logger.debug(f"Binance fetch fehlgeschlagen ({binance_sym}): {exc}")
+        logger.debug(f"Binance fetch fehlgeschlagen ({pair}): {exc}")
+        if not rows:
+            return None
+    if not rows:
         return None
+    df = pd.DataFrame(
+        {
+            "Open": [float(k[1]) for k in rows],
+            "High": [float(k[2]) for k in rows],
+            "Low": [float(k[3]) for k in rows],
+            "Close": [float(k[4]) for k in rows],
+            "Volume": [float(k[5]) for k in rows],
+        },
+        index=pd.to_datetime([int(k[0]) for k in rows], unit="ms"),
+    )
+    df = clean_ohlcv(df)
+    return df if len(df) >= 2 else None
 
 
 # ---------------------------------------------------------------------------
@@ -582,7 +629,7 @@ def fetch_ohlcv(
 
     # Download: Reihenfolge je Asset-Typ
     raw: Optional[pd.DataFrame] = None
-    if symbol.endswith("-USD"):
+    if _binance_pair(symbol) is not None:
         # Krypto: Binance zuerst (zuverlässiger für Crypto), dann yfinance
         raw = _fetch_binance_ohlcv(symbol, period, interval)
         if raw is None:
