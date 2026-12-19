@@ -52,7 +52,7 @@ Die App bietet:
 
 ---
 
-# Live-Kamera-Erkennung & Körper-Tracking
+# Argus – Live-Kamera-Erkennung & Körper-Tracking
 
 Zweite, eigenständige Anwendung in diesem Repository (`camera_detection/`): erkennt live
 über die Kamera, was sich vor der Linse befindet — mit Rahmen, Beschriftung und
@@ -75,7 +75,7 @@ suchen sich gezielt eine passende Version.
 
 ## Starten
 
-**Windows:** Doppelklick auf `Kamera-Erkennung.bat`.
+**Windows:** Doppelklick auf `Argus.bat`.
 
 Der Starter sucht automatisch nach einem passenden Python (3.12 → 3.11 → 3.10).
 Findet er keins, bietet er die Installation von Python 3.12 per `winget` an oder zeigt

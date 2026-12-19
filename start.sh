@@ -97,5 +97,5 @@ EOF
     exit 1
 fi
 
-echo "==> Starte Kamera-Erkennung"
+echo "==> Starte Argus"
 exec "$PYTHON" -m streamlit run camera_detection/app.py "${streamlit_args[@]}"

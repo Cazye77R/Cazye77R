@@ -11,7 +11,7 @@
 # Untergrenze (3.10) setzen streamlit, streamlit-webrtc und aiortc: sie
 # deklarieren alle requires_python >= 3.10.
 #
-# Die Starter (Kamera-Erkennung.bat / start.sh) pruefen diese Spanne.
+# Die Starter (Argus.bat / start.sh) pruefen diese Spanne.
 # ---------------------------------------------------------------------------
 
 # Version pinning uses ~= (compatible release). Note what that actually means:

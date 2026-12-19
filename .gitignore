@@ -1,4 +1,4 @@
-# Virtuelle Umgebungen (Kamera-Erkennung.bat legt .venv an)
+# Virtuelle Umgebungen (Argus.bat legt .venv an)
 .venv/
 venv/
 

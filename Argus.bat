@@ -1,6 +1,6 @@
 @echo off
 REM ===================================================================
-REM  Live Kamera-Erkennung & Koerper-Tracking - Starter fuer Windows
+REM  Argus - Live Kamera-Erkennung & Koerper-Tracking - Starter fuer Windows
 REM
 REM  Einfach doppelklicken. Beim ersten Start werden die benoetigten
 REM  Pakete nach Rueckfrage in eine eigene Umgebung (.venv) installiert.
@@ -14,7 +14,7 @@ REM  nach System cp850/cp437, wo Umlaute als Zeichensalat erscheinen.
 REM ===================================================================
 chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion
-title Kamera-Erkennung
+title Argus
 cd /d "%~dp0"
 
 REM Obergrenze < 3.13 von mediapipe, Untergrenze >= 3.10 von streamlit /
@@ -23,7 +23,7 @@ set "VERSION_TEST=import sys; sys.exit(0 if (3,10) <= sys.version_info < (3,13) 
 
 echo.
 echo  ============================================
-echo    Live Kamera-Erkennung ^& Koerper-Tracking
+echo    Argus - Live Kamera-Erkennung ^& Koerper-Tracking
 echo  ============================================
 echo.
 
@@ -146,7 +146,7 @@ REM "-m streamlit" ist wichtig: nur so liegt der Projektordner auf dem
 REM Python-Suchpfad. Mit dem blossen "streamlit"-Befehl findet Python
 REM das Paket camera_detection nicht.
 :starten
-echo  ==^> Starte Kamera-Erkennung
+echo  ==^> Starte Argus
 echo      Der Browser oeffnet sich gleich automatisch.
 echo      Beenden: dieses Fenster schliessen oder Strg+C druecken.
 echo.

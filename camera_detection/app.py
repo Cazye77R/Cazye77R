@@ -7,7 +7,7 @@ Modes:
   - Beides           : Objekte + Personen + optional Skeleton
 
 Start:
-  - Windows        : Doppelklick auf Kamera-Erkennung.bat
+  - Windows        : Doppelklick auf Argus.bat
   - macOS / Linux  : ./start.sh
   - manuell        : python -m streamlit run camera_detection/app.py
 """
@@ -68,7 +68,7 @@ COCO_CLASSES: list[str] = [
 # Page config
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Kamera-Erkennung",
+    page_title="Argus",
     page_icon="🎥",
     layout="wide",
 )
@@ -237,7 +237,8 @@ with st.sidebar:
 # ---------------------------------------------------------------------------
 # Main area
 # ---------------------------------------------------------------------------
-st.title("Live Kamera-Erkennung & Körper-Tracking")
+st.title("Argus")
+st.caption("Live Kamera-Erkennung & Körper-Tracking")
 st.caption(
     "Wähle links den Modus, schalte Rahmen/Beschriftung ein oder aus und starte die Kamera."
 )
